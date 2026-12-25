@@ -126,6 +126,8 @@ conversationHistory.set(
 // 🎮 Don't let regular AI chat interrupt an active game
 const currentGame = getActiveGame();
 
+  if (currentGame?.id === "familyfeud") return;
+
 if (currentGame && currentGame.status !== "playing") return;
   
   resetDailyCount();
