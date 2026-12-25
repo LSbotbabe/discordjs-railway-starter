@@ -195,8 +195,8 @@ userReplyCooldowns.set(userId, now);
 ).slice(-MAX_HISTORY);
 
     const result = await ai.chat.completions.create({
-    model: "gpt-5-nano",
-reasoning_effort: "minimal",
+    model: "gpt-6-luna",
+reasoning_effort: "none",
 max_completion_tokens: 500,
       messages: [
         { role: "system", content: personality },
