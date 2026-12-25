@@ -1,8 +1,9 @@
 // 💋 LS BOT BABE — GAME MANAGER
 const { getRandomQuestions } = require('./spillthetea');
+const crowdMatch = require("./crowdmatch");
 const GAMES = [
   { id: "spillthetea", name: "☕ Spill the Tea" },
-  { id: "familyfeud", name: "🔥 LS Family Feud" },
+  { id: "familyfeud", name: "🔥 LS Crowd Match" },
   { id: "truthordare", name: "😈 Truth or Dare" },
   { id: "roastbattle", name: "💀 Roast Battle" },
   { id: "imposter", name: "🕵️ Who's the Imposter?" },
@@ -121,9 +122,27 @@ setTimeout(async () => {
   }
 
   await channel.send(
-    `🔒💖 SIGNUPS ARE CLOSED!\n\n☕ Spill the Tea is starting with ${game.players.length} player(s)! 🔥`
-  );
+  `🔒💖 SIGNUPS ARE CLOSED!\n\n${game.name} is starting with ${game.players.length} player(s)! 🔥`
+);
 
+  if (game.id === "familyfeud") {
+  try {
+    await crowdMatch.play(
+      channel,
+      game,
+      () => getActiveGame() === game
+    );
+  } catch (error) {
+    console.error("Crowd Match error:", error);
+  } finally {
+    if (getActiveGame() === game) {
+      stopGame();
+    }
+  }
+
+  return;
+}
+  
   if (game.id === "spillthetea") {
   const questions = getRandomQuestions(5);
 
