@@ -3,13 +3,7 @@ const { getRandomQuestions } = require('./spillthetea');
 const crowdMatch = require("./crowdmatch");
 const GAMES = [
   { id: "spillthetea", name: "☕ Spill the Tea" },
-  { id: "familyfeud", name: "🔥 LS Crowd Match" },
-  { id: "truthordare", name: "😈 Truth or Dare" },
-  { id: "roastbattle", name: "💀 Roast Battle" },
-  { id: "imposter", name: "🕵️ Who's the Imposter?" },
-  { id: "dealornodeal", name: "💰 Deal or No Deal" },
-  { id: "guessthesong", name: "🎶 Guess That Song" },
-  { id: "ratetherizz", name: "💋 Rate the Rizz" }
+  { id: "familyfeud", name: "😈 LS Pick Your Poison" }
 ];
 
 const MAX_AUTO_GAMES_PER_DAY = 3;
