@@ -61,7 +61,7 @@ function startGame(gameId, startedBy = "host") {
 players: [],
 scores: {},
 status: "waiting",
-joinDeadline: Date.now() + 5 * 60 * 1000
+joinDeadline: Date.now() + 3 * 60 * 1000
   };
 
   if (startedBy === "auto") {
@@ -98,7 +98,7 @@ async function announceGame(channel, gameId, startedBy = "host") {
         `🎮🔥 **HEYYYY LS FAMILYYYY!!** 💋\n\n` +
         `Your favorite Bot Babe is bringing the FUN! 😈\n\n` +
         `👑 **NOW PLAYING: ${game.name}**\n\n` +
-        `💖 Click **JOIN GAME** below to participate!\n⏳ **You have 5 minutes to join!**` +
+        `💖 Click **JOIN GAME** below to participate!\n⏳ **You have 3 minutes to join!**\n\n` +
         `Let's get LITTT! 🔥💋`,
       components: [createJoinButton()]
     });
@@ -144,7 +144,7 @@ setTimeout(async () => {
     stopGame();
   }
 }
-}, 5 * 60 * 1000);
+}, 3 * 60 * 1000);
     
     return game;
   } catch (error) {
