@@ -1,9 +1,26 @@
+
 // 💋 LS BOT BABE — GAME MANAGER
-const { getRandomQuestions } = require('./spillthetea');
+
+const { getRandomQuestions } = require("./spillthetea");
 const pickYourPoison = require("./pickyourpoison");
+const uno = require("./uno");
+
 const GAMES = [
-  { id: "spillthetea", name: "☕ Spill the Tea" },
-  { id: "familyfeud", name: "😈 LS Pick Your Poison" }
+  {
+    id: "spillthetea",
+    name: "☕ Spill the Tea"
+  },
+  {
+    id: "familyfeud",
+    name: "😈 LS Pick Your Poison"
+  },
+  {
+    id: "uno",
+    name: "🌈 LS UNO",
+    manualOnly: true,
+    minPlayers: 2,
+    maxPlayers: 10
+  }
 ];
 
 const MAX_AUTO_GAMES_PER_DAY = 3;
@@ -24,7 +41,13 @@ function resetDailyGames() {
 }
 
 function getRandomGame() {
-  return GAMES[Math.floor(Math.random() * GAMES.length)];
+  const automaticGames = GAMES.filter(
+    game => !game.manualOnly
+  );
+
+  return automaticGames[
+    Math.floor(Math.random() * automaticGames.length)
+  ];
 }
 
 function canStartAutomaticGame() {
@@ -47,16 +70,21 @@ function startGame(gameId, startedBy = "host") {
   if (activeGame) return null;
 
   const game = GAMES.find(g => g.id === gameId);
+
   if (!game) return null;
+
+  if (startedBy === "auto" && game.manualOnly) {
+    return null;
+  }
 
   activeGame = {
     ...game,
     startedBy,
     startedAt: Date.now(),
-players: [],
-scores: {},
-status: "waiting",
-joinDeadline: Date.now() + 3 * 60 * 1000
+    players: [],
+    scores: {},
+    status: "waiting",
+    joinDeadline: Date.now() + 3 * 60 * 1000
   };
 
   if (startedBy === "auto") {
@@ -69,7 +97,9 @@ joinDeadline: Date.now() + 3 * 60 * 1000
 
 function stopGame() {
   const finishedGame = activeGame;
+
   activeGame = null;
+
   return finishedGame;
 }
 
@@ -78,12 +108,11 @@ function getActiveGame() {
 }
 
 // 🎮 LS BOT BABE — GAME ANNOUNCEMENT
+
 async function announceGame(channel, gameId, startedBy = "host") {
   const game = startGame(gameId, startedBy);
 
-  if (!game) {
-    return null;
-  }
+  if (!game) return null;
 
   const { createJoinButton } = require("./gameInteractions");
 
@@ -93,79 +122,117 @@ async function announceGame(channel, gameId, startedBy = "host") {
         `🎮🔥 **HEYYYY LS FAMILYYYY!!** 💋\n\n` +
         `Your favorite Bot Babe is bringing the FUN! 😈\n\n` +
         `👑 **NOW PLAYING: ${game.name}**\n\n` +
-        `💖 Click **JOIN GAME** below to participate!\n⏳ **You have 3 minutes to join!**\n\n` +
+        `💖 Click **JOIN GAME** below to participate!\n` +
+        (game.maxPlayers
+          ? `👥 **${game.minPlayers}–${game.maxPlayers} players**\n`
+          : "") +
+        `⏳ **You have 3 minutes to join!**\n\n` +
         `Let's get LITTT! 🔥💋`,
       components: [createJoinButton()]
     });
 
-setTimeout(async () => {
-  if (activeGame !== game || game.status !== "waiting") return;
+    setTimeout(async () => {
+      if (activeGame !== game || game.status !== "waiting") {
+        return;
+      }
 
-  game.status = "playing";
+      game.status = "playing";
 
-  await gameMessage.edit({
-  components: []
-});
+      try {
+        await gameMessage.edit({
+          components: []
+        });
 
-  if (game.players.length === 0) {
-  stopGame();
-  await channel.send(
-    `💔 Nobody joined ${game.name}! Game canceled, babes! 💋`
-  );
-  return;
-}
+        const minimumPlayers = game.minPlayers || 1;
 
-  await channel.send(
-  `🔒💖 SIGNUPS ARE CLOSED!\n\n${game.name} is starting with ${game.players.length} player(s)! 🔥`
-);
+        if (game.players.length < minimumPlayers) {
+          await channel.send(
+            game.players.length === 0
+              ? `💔 Nobody joined ${game.name}! Game canceled, babes! 💋`
+              : `💔 ${game.name} needs at least ${minimumPlayers} players! Game canceled, babes! 💋`
+          );
 
-  if (game.id === "familyfeud") {
-  try {
-    await pickYourPoison.play(
-      channel,
-      game,
-      () => getActiveGame() === game
-    );
+          return;
+        }
+
+        await channel.send(
+          `🔒💖 SIGNUPS ARE CLOSED!\n\n` +
+          `${game.name} is starting with ${game.players.length} player(s)! 🔥`
+        );
+
+        // 🌈 LS UNO
+
+        if (game.id === "uno") {
+          await uno.play(
+            channel,
+            game,
+            () => getActiveGame() === game
+          );
+
+          return;
+        }
+
+        // 😈 LS PICK YOUR POISON
+
+        if (game.id === "familyfeud") {
+          await pickYourPoison.play(
+            channel,
+            game,
+            () => getActiveGame() === game
+          );
+
+          return;
+        }
+
+        // ☕ SPILL THE TEA
+
+        if (game.id === "spillthetea") {
+          const questions = getRandomQuestions(5);
+
+          for (const question of questions) {
+            if (activeGame !== game) break;
+
+            await channel.send(question);
+
+            await new Promise(resolve =>
+              setTimeout(resolve, 3 * 60 * 1000)
+            );
+          }
+
+          if (activeGame === game) {
+            await channel.send(
+              "☕💖 Spill the Tea is officially over! Thanks for playing, LS FAMILY! 💋🔥"
+            );
+          }
+        }
+
+      } catch (error) {
+        console.error(`${game.name} error:`, error);
+
+        if (activeGame === game) {
+          await channel.send(
+            `😭 Something went wrong with ${game.name}! Sorry, babes! 💋`
+          ).catch(() => {});
+        }
+
+      } finally {
+        if (activeGame === game) {
+          stopGame();
+        }
+      }
+
+    }, 3 * 60 * 1000);
+
+    return game;
+
   } catch (error) {
-    console.error("Pick Your Poison error:", error);
-  } finally {
-    if (getActiveGame() === game) {
+    if (activeGame === game) {
       stopGame();
     }
-  }
 
-  return;
-}
-  
-  if (game.id === "spillthetea") {
-  const questions = getRandomQuestions(5);
-
-  for (const question of questions) {
-    if (activeGame !== game) break;
-
-    await channel.send(question);
-
-    await new Promise(resolve =>
-    setTimeout(resolve, 3 * 60 * 1000)
-    );
-  }
-
-  if (activeGame === game) {
-    await channel.send(
-      "☕💖 Spill the Tea is officially over! Thanks for playing, LS FAMILY! 💋🔥"
-    );
-    stopGame();
-  }
-}
-}, 3 * 60 * 1000);
-    
-    return game;
-  } catch (error) {
-    stopGame();
     throw error;
   }
 }
-
 
 module.exports = {
   GAMES,
