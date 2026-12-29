@@ -1,9 +1,16 @@
+
 // 🎮 LS BOT BABE — GAME INTERACTIONS
 
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+const {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle
+} = require("discord.js");
+
 const gameManager = require("./gameManager");
 
-// Create the JOIN GAME button
+// 💖 Create JOIN GAME button
+
 function createJoinButton() {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -13,7 +20,8 @@ function createJoinButton() {
   );
 }
 
-// Handle game button clicks
+// 🎮 Handle game button clicks
+
 async function handleGameInteraction(interaction) {
   if (!interaction.isButton()) return false;
   if (interaction.customId !== "ls_game_join") return false;
@@ -25,29 +33,62 @@ async function handleGameInteraction(interaction) {
       content: "💋 Babyyy! There's no active game right now!",
       ephemeral: true
     });
+
     return true;
   }
 
-if (game.status !== "waiting" || Date.now() >= game.joinDeadline) {
-  await interaction.reply({
-    content: "🔒💋 Babyyy! Signups are CLOSED! This game has already started. Catch the next one! 💖",
-    ephemeral: true
-  });
-  return true;
-}
-  
+  // 🔒 Check whether signups are closed
+
+  if (
+    game.status !== "waiting" ||
+    Date.now() >= game.joinDeadline
+  ) {
+    await interaction.reply({
+      content: "🔒💋 Babyyy! Signups are CLOSED! Catch the next one! 💖",
+      ephemeral: true
+    });
+
+    return true;
+  }
+
+  // 💕 Prevent duplicate signups
+
   if (game.players.includes(interaction.user.id)) {
     await interaction.reply({
       content: "💕 You're already in this game, babe!",
       ephemeral: true
     });
+
     return true;
   }
+
+  // 👥 Maximum player limit
+
+  if (
+    game.maxPlayers &&
+    game.players.length >= game.maxPlayers
+  ) {
+    await interaction.reply({
+      content:
+        `💔 Babyyy! ${game.name} is FULL!\n` +
+        `All ${game.maxPlayers} spots have been taken! Catch the next game! 💋`,
+      ephemeral: true
+    });
+
+    return true;
+  }
+
+  // 🎮 Add player
 
   game.players.push(interaction.user.id);
 
   await interaction.reply({
-    content: `🎮💖 You're IN, ${interaction.user}! Get ready for ${game.name}!`,
+    content:
+      `🎮💖 You're IN, ${interaction.user}! ` +
+      `Get ready for ${game.name}!` +
+      (game.maxPlayers
+        ? `\n\n👥 Players joined: **${game.players.length}/${game.maxPlayers}**`
+        : ""),
     ephemeral: false
   });
 
