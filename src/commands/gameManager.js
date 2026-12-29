@@ -1,6 +1,6 @@
 // 💋 LS BOT BABE — GAME MANAGER
 const { getRandomQuestions } = require('./spillthetea');
-const crowdMatch = require("./crowdmatch");
+const pickYourPoison = require("./pickyourpoison");
 const GAMES = [
   { id: "spillthetea", name: "☕ Spill the Tea" },
   { id: "familyfeud", name: "😈 LS Pick Your Poison" }
@@ -108,12 +108,12 @@ setTimeout(async () => {
 });
 
   if (game.players.length === 0) {
-    stopGame();
-    await channel.send(
-      "☕💔 Nobody joined Spill the Tea! Game canceled, babes! 💋"
-    );
-    return;
-  }
+  stopGame();
+  await channel.send(
+    `💔 Nobody joined ${game.name}! Game canceled, babes! 💋`
+  );
+  return;
+}
 
   await channel.send(
   `🔒💖 SIGNUPS ARE CLOSED!\n\n${game.name} is starting with ${game.players.length} player(s)! 🔥`
@@ -121,13 +121,13 @@ setTimeout(async () => {
 
   if (game.id === "familyfeud") {
   try {
-    await crowdMatch.play(
+    await pickYourPoison.play(
       channel,
       game,
       () => getActiveGame() === game
     );
   } catch (error) {
-    console.error("Crowd Match error:", error);
+    console.error("Pick Your Poison error:", error);
   } finally {
     if (getActiveGame() === game) {
       stopGame();
