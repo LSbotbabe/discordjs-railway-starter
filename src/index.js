@@ -189,7 +189,12 @@ client.once(Events.ClientReady, () => {
   setInterval(checkBirthdays, 60 * 1000);
 });
 client.on(Events.InteractionCreate, async (interaction) => {
-    
+
+    // 🌈 LS UNO — DIRECT CARD BUTTONS
+  if (await require("./commands/uno").handleInteraction?.(interaction)) {
+    return;
+  }
+  
   // 🎮 LS Bot Babe — Game Buttons
   if (await gameInteractions.handleGameInteraction(interaction)) {
     return;
