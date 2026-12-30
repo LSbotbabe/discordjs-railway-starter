@@ -10,25 +10,21 @@ const ai = new OpenAI({
 const GAME_CHANNEL_ID = "1565829843550085270";
 
 // 💰 Usage safeguards
+
 const MAX_DAILY_REPLIES = 100;
-const COOLDOWN_MS = 15000;
+const COOLDOWN_MS = 2 * 60 * 1000;
 const MAX_HISTORY = 12;
+const USER_COOLDOWN_MS = 2000;
+const UNSOLICITED_CHANCE = 0.20;
 
 let dailyReplies = 0;
 let currentDay = new Date().toISOString().slice(0, 10);
-let lastReply = 0;
 
-// 💕 Separate conversation history for each member
 const conversationHistory = new Map();
-// 💕 Prevent overlapping AI replies from the same member
 const userReplyCooldowns = new Map();
-const USER_COOLDOWN_MS = 2000;
-
-// 💕 Track active conversations by member
-const activeConversations = new Map();
-
-// Keep conversations active for 5 minutes
-const CONVERSATION_TIMEOUT = 2 * 60 * 1000;
+const lastReplyByChannel = new Map();
+const busyChannels = new Set();
+const recentAiReplies = new Set();
 
 // 💖 LS BOT BABE'S PERSONALITY
 const personality = `
@@ -94,6 +90,7 @@ GAME HOST RULES:
 You are entertaining, welcoming, and full of personality!
 `;
 
+
 function resetDailyCount() {
   const today = new Date().toISOString().slice(0, 10);
 
@@ -108,167 +105,190 @@ async function handleMessage(message) {
   if (message.channel.id !== GAME_CHANNEL_ID) return;
 
   const content = message.content.trim();
+
   if (!content) return;
 
-// Remember messages from everyone in the games channel
-const channelHistory = conversationHistory.get(message.channel.id) || [];
+  const channelId = message.channel.id;
+  const userId = message.author.id;
+  const botId = message.client.user?.id;
 
-channelHistory.push({
-  role: "user",
-  content: `${message.author.username}: ${content}`
-});
+  // 💕 Remember the group conversation
 
-conversationHistory.set(
-  message.channel.id,
-  channelHistory.slice(-MAX_HISTORY)
-);
-  
-// 🎮 Don't let regular AI chat interrupt an active game
-const currentGame = getActiveGame();
+  const history = [
+    ...(conversationHistory.get(channelId) || []),
+    {
+      role: "user",
+      content: message.author.username + ": " + content
+    }
+  ].slice(-MAX_HISTORY);
 
-  if (currentGame?.id === "familyfeud") return;
+  conversationHistory.set(channelId, history);
 
-if (currentGame && currentGame.status !== "playing") return;
-  
+  // 💋 Check if someone is directly speaking to Bot Babe
+
+  const explicitlyTagged = botId && (
+    content.includes("<@" + botId + ">") ||
+    content.includes("<@!" + botId + ">")
+  );
+
+  const calledByName =
+    /^(?:(?:hey|hi)[ ,]+)?(?:ls bot babe|bot babe|ls babe)\b/i
+      .test(content);
+
+  const replyingToBabe =
+    recentAiReplies.has(message.reference?.messageId);
+
+  const directlyAddressed =
+    explicitlyTagged ||
+    calledByName ||
+    replyingToBabe;
+
   resetDailyCount();
 
   if (dailyReplies >= MAX_DAILY_REPLIES) return;
 
+  // 💕 Prevent overlapping AI responses
+
+  if (busyChannels.has(channelId)) return;
+
   const now = Date.now();
-  // 💕 Allow active conversations without the 15-second cooldown
-const isActiveChat =
-  (activeConversations.get(message.author.id) || 0) > now;
-
-if (!isActiveChat && now - lastReply < COOLDOWN_MS) return;
-
-// 💕 Limit each member to one AI request every 2 seconds
-const userId = message.author.id;
-const lastUserReply = userReplyCooldowns.get(userId) || 0;
-
-if (now - lastUserReply < USER_COOLDOWN_MS) return;
-
-
-  
-  const text = content.toLowerCase();
-
-  // 💬 Respond when directly addressed
-  const directlyAddressed =
-    message.mentions.has(message.client.user) ||
-    /\b(ls bot babe|bot babe|ls babe)\b/i.test(text) ||
-    message.reference?.messageId &&
-      (await isReplyToBot(message));
-
-  // 👋 Recognize greetings
-  const greeting =
-    /^(hi|hello|hey|heyy|heyyy|good morning|good evening|good night)[!?. ]*$/i
-      .test(content);
-
-  // 👀 Occasionally join conversations
-  const joinConversation = Math.random() < 0.20;
-
-  // 💕 Check whether this member is continuing a conversation
-
-const activeUntil = activeConversations.get(userId) || 0;
-
-const continuingConversation = now < activeUntil;
 
   if (
-  !directlyAddressed &&
-  !greeting &&
-    !joinConversation &&
-  !continuingConversation &&
-!currentGame
-) {
-  return;
-}
+    now - (userReplyCooldowns.get(userId) ?? -Infinity)
+    < USER_COOLDOWN_MS
+  ) {
+    return;
+  }
 
-  // Reserve a reply slot before the API request
-  lastReply = now;
+  // 🤫 BOT BABE'S QUIET MODE
+
+  if (!directlyAddressed) {
+
+    // Do not interrupt active games
+
+    if (getActiveGame()) return;
+
+    // Do not interrupt members replying to each other
+
+    if (message.reference?.messageId) return;
+
+    // Ignore short messages, links and GIF-only messages
+
+    const plain = content
+      .replace(/https?:\/\/\S+/gi, "")
+      .trim();
+
+    if (
+      plain.length < 12 ||
+      plain.split(/\s+/).length < 3
+    ) {
+      return;
+    }
+
+    // ⏳ Two-minute cooldown on spontaneous replies
+
+    if (
+      now - (lastReplyByChannel.get(channelId) ?? -Infinity)
+      < COOLDOWN_MS
+    ) {
+      return;
+    }
+
+    // Occasionally join a conversation
+
+    if (Math.random() >= UNSOLICITED_CHANCE) {
+      return;
+    }
+  }
+
+  // 💰 Reserve an AI request
+
+  busyChannels.add(channelId);
+
+  lastReplyByChannel.set(channelId, now);
+
+  userReplyCooldowns.set(userId, now);
+
   dailyReplies++;
-
-  // 💕 Track when this member starts an AI request
-userReplyCooldowns.set(userId, now);
 
   try {
     await message.channel.sendTyping();
 
-    const history = (
-  conversationHistory.get(message.channel.id) || []
-).slice(-MAX_HISTORY);
-
     const result = await ai.chat.completions.create({
-    model: "gpt-6-luna",
-reasoning_effort: "none",
-max_completion_tokens: 500,
+      model: "gpt-6-luna",
+      reasoning_effort: "none",
+      max_completion_tokens: 500,
+
       messages: [
-        { role: "system", content: personality },
-        ...history,
         {
-          role: "user",
-          content: `${message.author.username}: ${content}`,
+          role: "system",
+          content: personality
         },
-      ],
+        ...history
+      ]
     });
 
-console.log("LS AI response status:", {
-  finishReason: result.choices[0]?.finish_reason,
-  hasContent: !!result.choices[0]?.message?.content,
-  outputTokens: result.usage?.completion_tokens
-});
-    
-    let reply = result.choices[0]?.message?.content?.trim();
+    const reply =
+      result.choices[0]?.message?.content?.trim();
 
     if (!reply) return;
-if (getActiveGame()) {
-  reply = reply
-    .replace(/\s*[^.!?\n]*\?(\s|$)/g, " ")
-    .trim();
 
-  if (!reply) return;
-}
-    
+    // Check again in case a game started while generating a reply
 
-    // 💕 Save this member's conversation separately
-const updatedHistory = [
-  ...(conversationHistory.get(message.channel.id) || []),
-  
-  {
-    role: "assistant",
-    content: reply,
-  },
-];
+    if (!directlyAddressed && getActiveGame()) {
+      return;
+    }
 
-// Keep only the most recent messages
-conversationHistory.set(
-  message.channel.id,
-  updatedHistory.slice(-MAX_HISTORY)
-);
-
-    // 💕 Keep this member's conversation active for 5 minutes
-activeConversations.set(
-  message.author.id,
-  Date.now() + CONVERSATION_TIMEOUT
-);
-    
-    await message.reply({
+    const sent = await message.reply({
       content: reply.slice(0, 1900),
-      allowedMentions: { repliedUser: false, parse: [] },
+
+      allowedMentions: {
+        repliedUser: false,
+        parse: []
+      }
     });
 
-  } catch (error) {
-    console.error("LS Bot Babe AI error:", error.message);
-  }
-}
+    lastReplyByChannel.set(
+      channelId,
+      Date.now()
+    );
 
-async function isReplyToBot(message) {
-  try {
-    const original = await message.fetchReference();
-    return original.author.id === message.client.user.id;
-  } catch {
-    return false;
+    // Remember genuine conversation replies
+
+    recentAiReplies.add(sent.id);
+
+    if (recentAiReplies.size > 300) {
+      recentAiReplies.delete(
+        recentAiReplies.values().next().value
+      );
+    }
+
+    // Keep the recent group conversation
+
+    const updated = [
+      ...(conversationHistory.get(channelId) || []),
+      {
+        role: "assistant",
+        content: reply
+      }
+    ].slice(-MAX_HISTORY);
+
+    conversationHistory.set(
+      channelId,
+      updated
+    );
+
+  } catch (error) {
+    console.error(
+      "LS Bot Babe AI error:",
+      error.message
+    );
+
+  } finally {
+    busyChannels.delete(channelId);
   }
 }
 
 module.exports = {
-  handleMessage,
+  handleMessage
 };
