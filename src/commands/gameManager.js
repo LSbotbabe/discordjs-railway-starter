@@ -84,7 +84,7 @@ function startGame(gameId, startedBy = "host") {
     players: [],
     scores: {},
     status: "waiting",
-    joinDeadline: Date.now() + 3 * 60 * 1000
+    joinDeadline: Date.now() + 2 * 60 * 1000
   };
 
   if (startedBy === "auto") {
@@ -126,7 +126,7 @@ async function announceGame(channel, gameId, startedBy = "host") {
         (game.maxPlayers
           ? `👥 **${game.minPlayers}–${game.maxPlayers} players**\n`
           : "") +
-        `⏳ **You have 3 minutes to join!**\n\n` +
+        `⏳ **You have 2 minutes to join!**\n\n` +
         `Let's get LITTT! 🔥💋`,
       components: [createJoinButton()]
     });
@@ -221,7 +221,7 @@ async function announceGame(channel, gameId, startedBy = "host") {
         }
       }
 
-    }, 3 * 60 * 1000);
+    }, 2 * 60 * 1000);
 
     return game;
 
