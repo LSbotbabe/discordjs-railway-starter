@@ -696,11 +696,11 @@ function renderCards(cards, playable = null, currentColor = null) {
       6, active ? mint : ink
     );
 
-    const footer = playable instanceof Set
-      ? (active ? "PLAY" : "WAIT")
-      : wild && currentColor
-        ? COLORS[currentColor].title
-        : "LIT SESSIONS";
+    const footer = active
+  ? "PLAY"
+  : wild && currentColor
+    ? COLORS[currentColor].title
+    : "LIT SESSIONS";
 
     word(
       footer,
