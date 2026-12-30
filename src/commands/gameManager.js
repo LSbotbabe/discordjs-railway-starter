@@ -4,6 +4,7 @@
 const { getRandomQuestions } = require("./spillthetea");
 const pickYourPoison = require("./pickyourpoison");
 const uno = require("./uno");
+const dominoes = require("./dominoes");
 
 const GAMES = [
   {
@@ -20,6 +21,13 @@ const GAMES = [
     manualOnly: true,
     minPlayers: 2,
     maxPlayers: 10
+  },
+  {
+    id: "dominoes",
+    name: "🁫 LS Dominoes",
+    manualOnly: true,
+    minPlayers: 2,
+    maxPlayers: 4
   }
 ];
 
@@ -160,6 +168,18 @@ async function announceGame(channel, gameId, startedBy = "host") {
           `${game.name} is starting with ${game.players.length} player(s)! 🔥`
         );
 
+// 🁫 LS DOMINOES
+
+if (game.id === "dominoes") {
+  await dominoes.play(
+    channel,
+    game,
+    () => getActiveGame() === game
+  );
+
+  return;
+}
+        
         // 🌈 LS UNO
 
         if (game.id === "uno") {
