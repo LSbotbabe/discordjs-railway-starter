@@ -407,7 +407,78 @@ function renderCards(
   ]);
 }
 
+
 // 🌈 LS UNO GAME ENGINE
+
+let activeHandler = null;
+
+async function handleInteraction(interaction) {
+  if (
+    !interaction.isButton() &&
+    !interaction.isStringSelectMenu()
+  ) return false;
+
+  if (!interaction.customId.startsWith("lsuno_")) {
+    return false;
+  }
+
+  try {
+    console.log("LS UNO click:", interaction.customId);
+
+    const handler = activeHandler;
+
+    await interaction.deferReply({ flags: 64 });
+
+    if (!handler || handler !== activeHandler) {
+      await interaction.editReply({
+        content: "💋 That LS UNO game has ended!"
+      });
+
+      return true;
+    }
+
+    await handler(interaction);
+
+  } catch (error) {
+    console.error("LS UNO interaction error:", error);
+
+    const content =
+      "😭 Sorry babe, try the latest game button!";
+
+    if (interaction.deferred || interaction.replied) {
+      await interaction.editReply({
+        content
+      }).catch(() => {});
+
+    } else {
+      await interaction.reply({
+        content,
+        flags: 64
+      }).catch(() => {});
+    }
+  }
+
+  return true;
+}
+
+function buttonStyle(color) {
+  if (color === "red") return ButtonStyle.Danger;
+  if (color === "blue") return ButtonStyle.Primary;
+  if (color === "green") return ButtonStyle.Success;
+
+  return ButtonStyle.Secondary;
+}
+
+function colorButtons(turn) {
+  return new ActionRowBuilder().addComponents(
+    ...Object.entries(COLORS).map(([color, info]) =>
+      new ButtonBuilder()
+        .setCustomId(turn.base + "color_" + color)
+        .setLabel(info.emoji + " " + info.title)
+        .setStyle(buttonStyle(color))
+    )
+  );
+}
 
 async function play(channel, game, isActive) {
   const players = [...new Set(game.players)];
@@ -464,79 +535,47 @@ async function play(channel, game, isActive) {
   let turnNo = 0;
   let currentTurn = null;
   let board = null;
-
   let lastAction = "Let's get LITTT! 🔥";
 
-  const rules =
-    "Match the current color, number or action.\n\n" +
-    "🌈 Wild: choose a color.\n" +
-    "➕ Draw: next player draws one extra card.\n" +
-    "🔄 Swap: exchange a random card with the next player.\n" +
-    "⏭️ Skip: skip the next player's turn.\n" +
-    "⚡ Double Play: take another turn immediately.\n\n" +
-    "🃏 Tap **My Cards** to see your private cards.\n" +
-    "➕ Tap **Draw & Pass** to draw a card and end your turn.\n\n" +
-    "🏆 First to empty their hand wins!";
-
-  const collector =
-    channel.createMessageComponentCollector({
-      filter: i =>
-        typeof i.customId === "string" &&
-        i.customId.startsWith(prefix)
-    });
-
-  function colorMenu(turn) {
-    return new ActionRowBuilder().addComponents(
-      new StringSelectMenuBuilder()
-        .setCustomId(turn.base + "color")
-        .setPlaceholder("🌈 Choose the next color")
-        .addOptions(
-          Object.entries(COLORS).map(([value, c]) => ({
-            label: c.emoji + " " + c.title,
-            value
-          }))
-        )
-    );
-  }
-
-  collector.on("collect", async interaction => {
+  async function handleClick(interaction) {
     const reply = (content, extra = {}) =>
-      interaction.reply({
+      interaction.editReply({
         content,
-        ephemeral: true,
         ...extra
       });
 
-    try {
-      const turn = currentTurn;
-      const id = interaction.user.id;
+    const turn = currentTurn;
+    const id = interaction.user.id;
+    const customId = interaction.customId;
 
-      if (
-        !isActive() ||
-        !turn ||
-        turn.done ||
-        !interaction.customId.startsWith(turn.base)
-      ) {
-        return await reply(
-          "💋 This turn has ended. Use the latest game message!"
-        );
-      }
+    if (
+      !isActive() ||
+      !turn ||
+      turn.done ||
+      !customId.startsWith(turn.base)
+    ) {
+      return await reply(
+        "💋 This turn has ended. Use the latest game message!"
+      );
+    }
 
-      if (!players.includes(id)) {
-        return await reply(
-          "💔 You didn't join this game, babe!"
-        );
-      }
+    if (!players.includes(id)) {
+      return await reply(
+        "💔 You didn't join this game, babe!"
+      );
+    }
 
-      const hand = hands.get(id);
+    const hand = hands.get(id);
+    const top = discard[discard.length - 1];
+    const myTurn = id === turn.player;
 
-      const top = discard[discard.length - 1];
+    // 🃏 SHOW PRIVATE CARDS WITH CLICKABLE BUTTONS
 
-      const myTurn = id === turn.player;
-
+    if (customId === turn.base + "view") {
       const valid = new Set();
-      const options = [];
+      const playable = [];
       const seen = new Set();
+      const components = [];
 
       if (myTurn) {
         hand.forEach((card, index) => {
@@ -549,195 +588,194 @@ async function play(channel, game, isActive) {
           if (seen.has(key)) return;
 
           seen.add(key);
-
-          options.push({
-            label: cardName(card),
-            value: String(index)
-          });
+          playable.push({ card, index });
         });
-      }
 
-      // 🃏 SHOW PRIVATE CARDS
+        if (turn.wildIndex !== null) {
+          components.push(colorButtons(turn));
 
-      if (
-        interaction.isButton() &&
-        interaction.customId === turn.base + "view"
-      ) {
-        const components = [];
+        } else {
+          for (
+            let i = 0;
+            i < playable.length;
+            i += 5
+          ) {
+            const row = new ActionRowBuilder();
 
-        if (myTurn && turn.wildIndex !== null) {
-          components.push(colorMenu(turn));
+            for (
+              const { card, index }
+              of playable.slice(i, i + 5)
+            ) {
+              row.addComponents(
+                new ButtonBuilder()
+                  .setCustomId(
+                    turn.base + "play_" + index
+                  )
+                  .setLabel(cardName(card))
+                  .setStyle(buttonStyle(card.color))
+              );
+            }
 
-        } else if (myTurn && options.length) {
-          components.push(
-            new ActionRowBuilder().addComponents(
-              new StringSelectMenuBuilder()
-                .setCustomId(turn.base + "play")
-                .setPlaceholder(
-                  "🃏 Select a matching card"
-                )
-                .addOptions(options)
-            )
-          );
-        }
-
-        return await reply(
-          "💋 **YOUR PRIVATE CARDS** — " +
-          hand.length + " card(s)\n\n" +
-          (
-            myTurn
-              ? (
-                turn.wildIndex !== null
-                  ? "🌈 Choose the next color!"
-                  : options.length
-                    ? "Cards marked PLAY are available. Choose one below."
-                    : "No matching cards. Use Draw & Pass."
-              )
-              : "Wait for your turn, babe!"
-          ),
-          {
-            files: [
-              new AttachmentBuilder(
-                renderCards(
-                  hand,
-                  myTurn ? valid : null
-                ),
-                { name: "your-cards.png" }
-              )
-            ],
-            components
+            components.push(row);
           }
-        );
+        }
       }
 
-      if (!myTurn) {
-        return await reply(
-          "💋 It's not your turn yet!"
-        );
-      }
+      const instructions = !myTurn
+        ? "Wait for your turn, babe!"
+        : turn.wildIndex !== null
+          ? "🌈 Choose your Wild color."
+          : playable.length
+            ? "Tap a matching card button below to play it!"
+            : "No matching cards. Tap Draw & Pass on the game board.";
 
-      // ➕ DRAW CARD
+      return await reply(
+        "💋 **YOUR PRIVATE CARDS** — " +
+        hand.length + " card(s)\n\n" +
+        instructions,
+        {
+          files: [
+            new AttachmentBuilder(
+              renderCards(
+                hand,
+                myTurn ? valid : null
+              ),
+              { name: "your-cards.png" }
+            )
+          ],
 
-      if (
-        interaction.isButton() &&
-        interaction.customId === turn.base + "draw"
-      ) {
-        if (turn.wildIndex !== null) {
-          return await reply(
-            "🌈 Choose your Wild color first!",
-            { components: [colorMenu(turn)] }
-          );
+          components
         }
-
-        turn.finish({ type: "draw" });
-
-        return await reply(
-          "🃏 Drawing a card and passing your turn."
-        );
-      }
-
-      // 🃏 PLAY CARD
-
-      if (
-        interaction.isStringSelectMenu() &&
-        interaction.customId === turn.base + "play"
-      ) {
-        if (turn.wildIndex !== null) {
-          return await reply(
-            "🌈 Choose your Wild color first!",
-            { components: [colorMenu(turn)] }
-          );
-        }
-
-        const index = Number(interaction.values[0]);
-
-        const card = hand[index];
-
-        if (
-          !Number.isInteger(index) ||
-          !card ||
-          !canPlay(card, top, activeColor)
-        ) {
-          return await reply(
-            "💔 That card doesn't match, babe!"
-          );
-        }
-
-        if (card.kind === "wild") {
-          turn.wildIndex = index;
-
-          return await reply(
-            "🌈 Choose the next color!",
-            { components: [colorMenu(turn)] }
-          );
-        }
-
-        turn.finish({ type: "play", index });
-
-        return await reply(
-          "💋 You played " + cardName(card) + "!"
-        );
-      }
-
-      // 🌈 WILD COLOR SELECTION
-
-      if (
-        interaction.isStringSelectMenu() &&
-        interaction.customId === turn.base + "color"
-      ) {
-        const color = interaction.values[0];
-
-        const index = turn.wildIndex;
-
-        if (
-          index === null ||
-          hand[index]?.kind !== "wild" ||
-          !Object.hasOwn(COLORS, color)
-        ) {
-          return await reply(
-            "💔 That Wild selection expired!"
-          );
-        }
-
-        turn.finish({
-          type: "play",
-          index,
-          color
-        });
-
-        return await reply(
-          "🌈 Wild played! " +
-          COLORS[color].emoji + " " +
-          COLORS[color].title +
-          " is now active!"
-        );
-      }
-
-      await reply(
-        "💋 Use the latest game board!"
       );
-
-    } catch (error) {
-      console.error(
-        "LS UNO interaction error:",
-        error
-      );
-
-      if (
-        !interaction.replied &&
-        !interaction.deferred
-      ) {
-        await reply(
-          "😭 Sorry babe, try again!"
-        ).catch(() => {});
-      }
     }
-  });
+
+    if (!myTurn) {
+      return await reply(
+        "💋 It's not your turn yet!"
+      );
+    }
+
+    if (!interaction.isButton()) {
+      return await reply(
+        "💋 Use the latest card buttons!"
+      );
+    }
+
+    // ➕ DRAW CARD
+
+    if (customId === turn.base + "draw") {
+      if (turn.wildIndex !== null) {
+        return await reply(
+          "🌈 Choose your Wild color first!",
+          { components: [colorButtons(turn)] }
+        );
+      }
+
+      turn.finish({ type: "draw" });
+
+      return await reply(
+        "🃏 Drawing a card and passing!"
+      );
+    }
+
+    // 🎴 CLICK A CARD TO PLAY IT
+
+    if (customId.startsWith(turn.base + "play_")) {
+      if (turn.wildIndex !== null) {
+        return await reply(
+          "🌈 Choose your Wild color first!",
+          { components: [colorButtons(turn)] }
+        );
+      }
+
+      const index = Number(
+        customId.slice(
+          (turn.base + "play_").length
+        )
+      );
+
+      const card = hand[index];
+
+      if (
+        !Number.isInteger(index) ||
+        !card ||
+        !canPlay(card, top, activeColor)
+      ) {
+        return await reply(
+          "💔 That card doesn't match, babe!"
+        );
+      }
+
+      if (card.kind === "wild") {
+        turn.wildIndex = index;
+
+        return await reply(
+          "🌈 Choose the next color!",
+          { components: [colorButtons(turn)] }
+        );
+      }
+
+      turn.finish({
+        type: "play",
+        index
+      });
+
+      return await reply(
+        "💋 You played " + cardName(card) + "!"
+      );
+    }
+
+    // 🌈 WILD COLOR BUTTONS
+
+    if (customId.startsWith(turn.base + "color_")) {
+      const color = customId.slice(
+        (turn.base + "color_").length
+      );
+
+      const index = turn.wildIndex;
+
+      if (
+        index === null ||
+        hand[index]?.kind !== "wild" ||
+        !Object.hasOwn(COLORS, color)
+      ) {
+        return await reply(
+          "💔 That Wild selection expired!"
+        );
+      }
+
+      turn.finish({
+        type: "play",
+        index,
+        color
+      });
+
+      return await reply(
+        "🌈 Wild played! " +
+        COLORS[color].emoji + " " +
+        COLORS[color].title +
+        " is now active!"
+      );
+    }
+
+    await reply(
+      "💋 Use the latest game board!"
+    );
+  }
+
+  activeHandler = handleClick;
 
   try {
     await channel.send(
       "🌈🃏 **WELCOME TO LS UNO — BOT BABE EDITION!** 💋\n\n" +
-      rules
+      "Match the color, number or action. Wild can be played anytime.\n\n" +
+      "🌈 Wild — choose the next color.\n" +
+      "➕ Draw — next player draws one extra card.\n" +
+      "🔄 Swap — exchange a random card with the next player.\n" +
+      "⏭️ Skip — skip the next player.\n" +
+      "⚡ Double Play — take another turn.\n\n" +
+      "Tap **My Cards**, then tap the card you want to play.\n" +
+      "First to empty their hand wins! 🏆"
     );
 
     while (
@@ -780,6 +818,8 @@ async function play(channel, game, isActive) {
         }
       };
 
+      currentTurn = turn;
+
       const buttons =
         new ActionRowBuilder().addComponents(
           new ButtonBuilder()
@@ -792,8 +832,6 @@ async function play(channel, game, isActive) {
             .setLabel("➕ Draw & Pass")
             .setStyle(ButtonStyle.Secondary)
         );
-
-      currentTurn = turn;
 
       board = await channel.send({
         content:
@@ -821,7 +859,7 @@ async function play(channel, game, isActive) {
                 : " cards"
             )
           ).join("\n") +
-          "\n\n⏳ 60 seconds. Tap My Cards to see your hand!",
+          "\n\n⏳ 60 seconds. Tap My Cards to play!",
 
         files: [
           new AttachmentBuilder(
@@ -881,15 +919,14 @@ async function play(channel, game, isActive) {
           "💋 <@" + player + "> played **" +
           cardName(card) + "**!";
 
-        // 🏆 WINNER
+        // 🏆 WINNER ANNOUNCEMENT
 
         if (!hand.length) {
           await channel.send({
             content:
               "🏆💋 **LS UNO WINNER!** 🏆\n\n" +
               "👑 Congratulations, <@" + player + ">!\n\n" +
-              "You played every card!\n" +
-              "You ate that UP, babe! 😍🔥",
+              "You played every card! You ate that UP, babe! 😍🔥",
 
             allowedMentions: {
               parse: [],
@@ -900,7 +937,7 @@ async function play(channel, game, isActive) {
           return;
         }
 
-        // ⚡ SPECIAL CARD ACTIONS
+        // ⚡ SPECIAL CARDS
 
         switch (card.kind) {
           case "wild":
@@ -957,7 +994,7 @@ async function play(channel, game, isActive) {
 
         if (hand.length === 1) {
           lastAction +=
-            "\n\n🚨 **LS UNO ALERT! <@" +
+            "\n🚨 **LS UNO ALERT! <@" +
             player +
             "> has ONE card left!**";
         }
@@ -1002,7 +1039,7 @@ async function play(channel, game, isActive) {
             (
               drawn
                 ? "drew a card and passed!"
-                : "passed (no card left to draw)."
+                : "passed."
             );
         }
       }
@@ -1016,8 +1053,8 @@ async function play(channel, game, isActive) {
     if (players.length === 1) {
       await channel.send({
         content:
-          "🏆 **LS UNO WINNER!**\n\n" +
-          "<@" + players[0] +
+          "🏆 **LS UNO WINNER!** <@" +
+          players[0] +
           "> is the last player remaining! 💋",
 
         allowedMentions: {
@@ -1039,7 +1076,9 @@ async function play(channel, game, isActive) {
         content:
           "⏰ **LS UNO FINISHED — turn limit reached**\n\n" +
           "Fewest cards (" + minimum + "): " +
-          winners.map(id => "<@" + id + ">").join(", ") +
+          winners.map(id =>
+            "<@" + id + ">"
+          ).join(", ") +
           " 🏆",
 
         allowedMentions: {
@@ -1050,7 +1089,9 @@ async function play(channel, game, isActive) {
     }
 
   } finally {
-    collector.stop();
+    if (activeHandler === handleClick) {
+      activeHandler = null;
+    }
 
     if (currentTurn) {
       clearInterval(currentTurn.timer);
@@ -1064,5 +1105,7 @@ async function play(channel, game, isActive) {
   }
 }
 
-module.exports = { play };
-
+module.exports = {
+  play,
+  handleInteraction
+};
