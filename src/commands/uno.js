@@ -188,94 +188,335 @@ function pngChunk(name, data) {
   return Buffer.concat([len, type, data, crc]);
 }
 
-function renderCards(
-  cards,
-  playable = null,
-  currentColor = null
-) {
-  const W = 126;
-  const H = 178;
-  const GAP = 10;
+
+function renderCards(cards, playable = null, currentColor = null) {
+  const W = 144;
+  const H = 218;
+  const GAP = 13;
 
   const columns = Math.min(
-    5,
-    Math.max(1, cards.length)
+    4, Math.max(1, cards.length)
   );
 
   const rows = Math.max(
-    1,
-    Math.ceil(cards.length / columns)
+    1, Math.ceil(cards.length / columns)
   );
 
   const width = columns * W + (columns + 1) * GAP;
   const height = rows * H + (rows + 1) * GAP;
 
-  const pixels = Buffer.alloc(width * height * 3);
+  const AA = cards.length <= 16 ? 2 : 1;
 
-  const white = [255, 251, 242];
-  const ink = [27, 25, 35];
-  const muted = [112, 125, 145];
-  const mint = [133, 245, 179];
+  const sw = width * AA;
+  const sh = height * AA;
 
-  function rect(x, y, w, h, color) {
-    const startX = Math.max(0, x);
-    const endX = Math.min(width, x + w);
+  const buffer = Buffer.alloc(sw * sh * 3);
 
-    if (endX <= startX) return;
+  // 👑 LS LUXURY COLORS
 
-    const pattern = Buffer.from(color);
+  const gold = [218, 172, 86];
+  const lightGold = [255, 232, 173];
+  const ivory = [255, 247, 228];
+  const whiteForGradient = [255, 244, 224];
+  const ink = [19, 15, 26];
+  const mint = [137, 236, 183];
 
-    for (
-      let row = Math.max(0, y);
-      row < Math.min(height, y + h);
-      row++
-    ) {
-      pixels.fill(
-        pattern,
-        (row * width + startX) * 3,
-        (row * width + endX) * 3
-      );
+  function mix(a, b, amount) {
+    return a.map((v, i) =>
+      Math.round(
+        v * (1 - amount) + b[i] * amount
+      )
+    );
+  }
+
+  function paint(x, y, w, h, sampler) {
+    const left = Math.max(0, Math.floor(x * AA));
+    const top = Math.max(0, Math.floor(y * AA));
+
+    const right = Math.min(
+      sw, Math.ceil((x + w) * AA)
+    );
+
+    const bottom = Math.min(
+      sh, Math.ceil((y + h) * AA)
+    );
+
+    for (let py = top; py < bottom; py++) {
+      for (let px = left; px < right; px++) {
+        const color = sampler(
+          (px + 0.5) / AA,
+          (py + 0.5) / AA
+        );
+
+        if (!color) continue;
+
+        const i = (py * sw + px) * 3;
+
+        buffer[i] = color[0];
+        buffer[i + 1] = color[1];
+        buffer[i + 2] = color[2];
+      }
     }
   }
 
-  function word(text, center, y, scale, color) {
-    const letters = [...text.toUpperCase()].map(
-      c => GLYPH_ROWS[c] || GLYPH_ROWS[" "]
-    );
+  function rounded(x, y, w, h, radius, color) {
+    paint(x, y, w, h, (px, py) => {
+      const dx = Math.max(
+        x + radius - px,
+        0,
+        px - (x + w - radius)
+      );
 
-    const widthUnits = letters.reduce(
-      (sum, g) => sum + g[0].length + 1,
-      -1
-    );
+      const dy = Math.max(
+        y + radius - py,
+        0,
+        py - (y + h - radius)
+      );
 
-    let x = Math.round(
-      center - widthUnits * scale / 2
-    );
+      if (
+        dx * dx + dy * dy > radius * radius
+      ) {
+        return null;
+      }
 
-    for (const glyph of letters) {
-      for (let r = 0; r < glyph.length; r++) {
+      return typeof color === "function"
+        ? color(px, py)
+        : color;
+    });
+  }
+
+  function ellipse(cx, cy, rx, ry, color) {
+    paint(
+      cx - rx,
+      cy - ry,
+      rx * 2,
+      ry * 2,
+      (x, y) =>
+        ((x - cx) / rx) ** 2 +
+        ((y - cy) / ry) ** 2 <= 1
+          ? color
+          : null
+    );
+  }
+
+  function line(x1, y1, x2, y2, thickness, color) {
+    const r = thickness / 2;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+
+    const length = dx * dx + dy * dy || 1;
+
+    paint(
+      Math.min(x1, x2) - r,
+      Math.min(y1, y2) - r,
+      Math.abs(dx) + thickness,
+      Math.abs(dy) + thickness,
+
+      (x, y) => {
+        const t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((x - x1) * dx + (y - y1) * dy) /
+            length
+          )
+        );
+
+        return (
+          (x - x1 - t * dx) ** 2 +
+          (y - y1 - t * dy) ** 2 <= r * r
+        ) ? color : null;
+      }
+    );
+  }
+
+  function polygon(points, color) {
+    const xs = points.map(p => p[0]);
+    const ys = points.map(p => p[1]);
+
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+
+    paint(
+      x,
+      y,
+      Math.max(...xs) - x,
+      Math.max(...ys) - y,
+
+      (px, py) => {
+        let inside = false;
+
         for (
-          let c = 0;
-          c < glyph[r].length;
-          c++
+          let i = 0, j = points.length - 1;
+          i < points.length;
+          j = i++
         ) {
-          if (glyph[r][c] === "1") {
-            rect(
-              x + c * scale,
-              y + r * scale,
-              scale,
-              scale,
-              color
-            );
+          const [a, b] = points[i];
+          const [c, d] = points[j];
+
+          if (
+            (b > py) !== (d > py) &&
+            px < (c - a) * (py - b) / (d - b) + a
+          ) {
+            inside = !inside;
           }
+        }
+
+        return inside ? color : null;
+      }
+    );
+  }
+
+  function diamond(x, y, size, color) {
+    polygon([
+      [x, y - size],
+      [x + size * 0.68, y],
+      [x, y + size],
+      [x - size * 0.68, y]
+    ], color);
+  }
+
+  // ✨ CUSTOM SMOOTH LETTERING
+
+  const letters = {
+    A:"06 20 46|14 34",
+    B:"06 00 30 41 42 33 03|33 44 45 36 06",
+    C:"40 10 01 05 16 46",
+    D:"00 20 41 45 26 06 00",
+    E:"40 00 06 46|03 33",
+    F:"06 00 40|03 33",
+    G:"40 10 01 05 16 46 43 23",
+    H:"00 06|40 46|03 43",
+    I:"00 40|20 26|06 46",
+    J:"40 45 36 16 05",
+    K:"00 06|40 03 46",
+    L:"00 06 46",
+    M:"06 00 23 40 46",
+    N:"06 00 46 40",
+    O:"10 30 41 45 36 16 05 01 10",
+    P:"06 00 30 41 42 33 03",
+    Q:"10 30 41 45 36 16 05 01 10|33 46",
+    R:"06 00 30 41 42 33 03|23 46",
+    S:"40 10 01 02 13 33 44 45 36 06",
+    T:"00 40|20 26",
+    U:"00 05 16 36 45 40",
+    V:"00 26 40",
+    W:"00 16 23 36 40",
+    X:"00 46|40 06",
+    Y:"00 23 40|23 26",
+    Z:"00 40 06 46",
+    "0":"10 30 41 45 36 16 05 01 10",
+    "1":"10 20 26|06 46",
+    "2":"01 10 30 41 42 06 46",
+    "3":"00 30 41 42 23 43 45 36 06",
+    "4":"30 04 44|40 46",
+    "5":"40 00 03 33 44 45 36 06",
+    "6":"40 10 01 05 16 36 45 44 33 03",
+    "7":"00 40 16",
+    "8":"10 30 41 42 33 13 02 01 10|13 04 05 16 36 45 44 33",
+    "9":"43 13 02 01 10 30 41 45 36 06",
+    " ":""
+  };
+
+  function word(text, center, y, height, weight, color) {
+    const chars = [...String(text).toUpperCase()];
+
+    const step = height / 6;
+    const gap = 1.7 * step;
+    const charWidth = 4 * step;
+
+    const total =
+      chars.length * charWidth +
+      Math.max(0, chars.length - 1) * gap;
+
+    let x = center - total / 2;
+
+    for (const ch of chars) {
+      const glyph = letters[ch] || "";
+
+      for (const path of glyph.split("|")) {
+        const points = path.split(" ").filter(Boolean);
+
+        for (let i = 1; i < points.length; i++) {
+          const a = points[i - 1];
+          const b = points[i];
+
+          line(
+            x + Number(a[0]) * step,
+            y + Number(a[1]) * step,
+            x + Number(b[0]) * step,
+            y + Number(b[1]) * step,
+            weight,
+            color
+          );
         }
       }
 
-      x += (glyph[0].length + 1) * scale;
+      x += charWidth + gap;
     }
   }
 
-  rect(0, 0, width, height, [21, 23, 33]);
+  // 👑 GOLD CROWN
+
+  function crown(x, y) {
+    polygon([
+      [x - 12, y - 5],
+      [x - 7, y + 1],
+      [x, y - 7],
+      [x + 7, y + 1],
+      [x + 12, y - 5],
+      [x + 9, y + 8],
+      [x - 9, y + 8]
+    ], lightGold);
+
+    line(
+      x - 9, y + 11,
+      x + 9, y + 11,
+      2, gold
+    );
+
+    ellipse(
+      x, y + 3,
+      1.8, 1.8,
+      [216, 63, 115]
+    );
+  }
+
+  // 💋 BOT BABE KISS
+
+  function lips(x, y) {
+    const pink = [235, 83, 132];
+
+    polygon([
+      [x - 8, y],
+      [x - 4, y - 4],
+      [x, y - 2],
+      [x + 4, y - 4],
+      [x + 8, y],
+      [x + 4, y + 4],
+      [x, y + 5],
+      [x - 4, y + 4]
+    ], pink);
+
+    line(
+      x - 5, y + 0.5,
+      x, y + 1.5,
+      0.8, ink
+    );
+
+    line(
+      x, y + 1.5,
+      x + 5, y + 0.5,
+      0.8, ink
+    );
+  }
+
+  const background = Buffer.from([15, 13, 22]);
+
+  buffer.fill(background);
+
+  // 🎴 DRAW LUXURY LS CARDS
 
   cards.forEach((card, i) => {
     const x = GAP + (i % columns) * (W + GAP);
@@ -283,102 +524,201 @@ function renderCards(
     const y = GAP +
       Math.floor(i / columns) * (H + GAP);
 
+    const center = x + W / 2;
+
     const active =
-      playable instanceof Set &&
-      playable.has(i);
+      playable instanceof Set && playable.has(i);
 
     const wild = card.kind === "wild";
 
-    const color = wild
-      ? [69, 48, 96]
+    const base = wild
+      ? [120, 55, 113]
       : COLORS[card.color].rgb;
 
-    const light = wild || card.color !== "yellow"
-      ? white
-      : ink;
+    // Gold borders and rich colored backgrounds
 
-    const mark = card.kind === "number"
-      ? String(card.number)
-      : card.kind === "double"
-        ? "DOUBLE"
-        : ACTIONS[card.kind].toUpperCase();
-
-    rect(x, y, W, H, active ? mint : muted);
-
-    rect(
-      x + 3,
-      y + 3,
-      W - 6,
-      H - 6,
-      color
+    rounded(
+      x, y + 2, W, H,
+      15, [6, 5, 10]
     );
 
-    rect(x + 8, y + 8, W - 16, 27, ink);
+    rounded(
+      x, y, W, H,
+      14, active ? mint : gold
+    );
 
-    word("LS", x + W / 2, y + 14, 2, white);
+    rounded(
+      x + 2, y + 2,
+      W - 4, H - 4,
+      12, ink
+    );
 
-    rect(x + 8, y + 40, 4, 87, light);
-    rect(x + W - 12, y + 40, 4, 87, light);
+    const shades = Array.from(
+      { length: H * AA + 1 },
+      (_, n) => {
+        const t = n / (H * AA);
+
+        return mix(
+          mix(
+            base,
+            whiteForGradient,
+            0.10 * (1 - t)
+          ),
+          ink,
+          0.08 + t * 0.48
+        );
+      }
+    );
+
+    rounded(
+      x + 4, y + 4,
+      W - 8, H - 8,
+      10,
+      (px, py) =>
+        shades[Math.floor((py - y) * AA)]
+    );
+
+    // 👑 LS branding
+
+    rounded(
+      x + 12, y + 12,
+      W - 24, 35,
+      9, ink
+    );
+
+    crown(x + 28, y + 26);
+
+    word(
+      "LS",
+      center + 4,
+      y + 20,
+      17, 2.6,
+      lightGold
+    );
+
+    lips(x + W - 24, y + 28);
+
+    // ✨ Central gold-bordered panel
+
+    rounded(
+      x + 15, y + 55,
+      W - 30, 108,
+      14, gold
+    );
+
+    rounded(
+      x + 16.5, y + 56.5,
+      W - 33, 105,
+      12, mix(ink, base, 0.13)
+    );
+
+    // 🌈 Wild card rainbow details
 
     if (wild) {
-      Object.values(COLORS).forEach((entry, n) => {
-        rect(
-          x + 19 + n * 22,
-          y + 46,
-          22,
-          9,
-          entry.rgb
+      const colors = Object.values(COLORS);
+
+      colors.forEach((entry, n) => {
+        rounded(
+          x + 28 + n * 22,
+          y + 65,
+          19, 6,
+          2, entry.rgb
         );
       });
     }
 
+    // 🃏 Large card numbers and actions
+
     if (card.kind === "number") {
-      word(mark, x + W / 2, y + 56, 8, light);
+      word(
+        card.number,
+        center + 1,
+        y + 77,
+        65, 8.5,
+        [8, 6, 13]
+      );
+
+      word(
+        card.number,
+        center,
+        y + 74,
+        65, 8.5,
+        ivory
+      );
+
+    } else if (card.kind === "double") {
+      word(
+        "DOUBLE",
+        center, y + 86,
+        19, 2.5, ivory
+      );
+
+      word(
+        "PLAY",
+        center, y + 117,
+        21, 2.8, lightGold
+      );
+
     } else {
-      const scale = mark.length > 4 ? 2 : 3;
-
-      word(mark, x + W / 2, y + 72, scale, light);
-
-      if (card.kind === "double") {
-        word("PLAY", x + W / 2, y + 94, 2, light);
-      }
+      word(
+        ACTIONS[card.kind],
+        center, y + 96,
+        24, 3.1, ivory
+      );
     }
+
+    diamond(
+      x + 23, y + 153,
+      3, lightGold
+    );
+
+    diamond(
+      x + W - 23, y + 153,
+      3, lightGold
+    );
+
+    // Color label
 
     word(
       wild ? "WILD" : COLORS[card.color].title,
-      x + W / 2,
-      y + 120,
-      2,
-      light
+      center,
+      y + 170,
+      12,
+      1.8,
+      ivory
     );
 
-    rect(
-      x + 8,
-      y + 141,
-      W - 16,
-      29,
-      active ? mint : ink
+    // 💚 Highlight playable cards
+
+    rounded(
+      x + 12, y + 189,
+      W - 24, 21,
+      6, active ? mint : ink
     );
 
     const footer = playable instanceof Set
       ? (active ? "PLAY" : "WAIT")
-      : currentColor && wild
+      : wild && currentColor
         ? COLORS[currentColor].title
-        : "LS";
+        : "LIT SESSIONS";
 
     word(
       footer,
-      x + W / 2,
-      y + 148,
-      2,
-      active ? ink : white
+      center,
+      y + 195,
+      9,
+      1.4,
+      active ? ink : lightGold
     );
   });
+
+  // Save the finished card image
 
   const header = Buffer.alloc(13);
 
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
+
   header[8] = 8;
   header[9] = 2;
 
@@ -389,12 +729,23 @@ function renderCards(
   );
 
   for (let y = 0; y < height; y++) {
-    pixels.copy(
-      scanlines,
-      y * (stride + 1) + 1,
-      y * stride,
-      (y + 1) * stride
-    );
+    for (let x = 0; x < width; x++) {
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+
+        for (let ay = 0; ay < AA; ay++) {
+          for (let ax = 0; ax < AA; ax++) {
+            sum += buffer[
+              ((y * AA + ay) * sw + x * AA + ax) * 3 + c
+            ];
+          }
+        }
+
+        scanlines[
+          y * (stride + 1) + 1 + x * 3 + c
+        ] = Math.round(sum / (AA * AA));
+      }
+    }
   }
 
   return Buffer.concat([
@@ -406,6 +757,7 @@ function renderCards(
     pngChunk("IEND", Buffer.alloc(0))
   ]);
 }
+
 
 
 // 🌈 LS UNO GAME ENGINE
