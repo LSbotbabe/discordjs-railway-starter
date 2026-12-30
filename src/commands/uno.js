@@ -760,6 +760,7 @@ function renderCards(cards, playable = null, currentColor = null) {
 
 
 
+
 // 🌈 LS UNO GAME ENGINE
 
 let activeHandler = null;
@@ -768,15 +769,15 @@ async function handleInteraction(interaction) {
   if (
     !interaction.isButton() &&
     !interaction.isStringSelectMenu()
-  ) return false;
+  ) {
+    return false;
+  }
 
   if (!interaction.customId.startsWith("lsuno_")) {
     return false;
   }
 
   try {
-    console.log("LS UNO click:", interaction.customId);
-
     const handler = activeHandler;
 
     await interaction.deferReply({ flags: 64 });
@@ -785,11 +786,9 @@ async function handleInteraction(interaction) {
       await interaction.editReply({
         content: "💋 That LS UNO game has ended!"
       });
-
-      return true;
+    } else {
+      await handler(interaction);
     }
-
-    await handler(interaction);
 
   } catch (error) {
     console.error("LS UNO interaction error:", error);
@@ -821,17 +820,6 @@ function buttonStyle(color) {
   return ButtonStyle.Secondary;
 }
 
-function colorButtons(turn) {
-  return new ActionRowBuilder().addComponents(
-    ...Object.entries(COLORS).map(([color, info]) =>
-      new ButtonBuilder()
-        .setCustomId(turn.base + "color_" + color)
-        .setLabel(info.emoji + " " + info.title)
-        .setStyle(buttonStyle(color))
-    )
-  );
-}
-
 async function play(channel, game, isActive) {
   const players = [...new Set(game.players)];
 
@@ -854,7 +842,7 @@ async function play(channel, game, isActive) {
   }
 
   const firstIndex = deck.findIndex(
-    c => c.kind === "number"
+    card => card.kind === "number"
   );
 
   const first = deck.splice(firstIndex, 1)[0];
@@ -862,8 +850,17 @@ async function play(channel, game, isActive) {
   discard.push(first);
 
   let activeColor = first.color;
+  let turnIndex = 0;
+  let turnNo = 0;
+  let currentTurn = null;
+  let board = null;
+  let lastAction = "Let's get LITTT! 🔥";
 
-  function drawCard(player) {
+  const prefix = "lsuno_" + game.startedAt + "_";
+
+  // ➕ DRAW FROM THE DECK
+
+  function drawCard(id) {
     if (!deck.length && discard.length > 1) {
       const top = discard.pop();
 
@@ -875,19 +872,89 @@ async function play(channel, game, isActive) {
     const card = deck.pop();
 
     if (card) {
-      hands.get(player).push(card);
+      hands.get(id).push(card);
     }
 
     return card;
   }
 
-  const prefix = "lsuno_" + game.startedAt + "_";
+  function rowsOf(buttons) {
+    const rows = [];
 
-  let turnIndex = 0;
-  let turnNo = 0;
-  let currentTurn = null;
-  let board = null;
-  let lastAction = "Let's get LITTT! 🔥";
+    for (let i = 0; i < buttons.length; i += 5) {
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          ...buttons.slice(i, i + 5)
+        )
+      );
+    }
+
+    return rows;
+  }
+
+  // 🌈 WILD COLOR SELECTION
+
+  function chooseColor(turn) {
+    return {
+      content: "🌈 **Choose the next color, babe!**",
+
+      components: rowsOf(
+        Object.entries(COLORS).map(([color, info]) =>
+          new ButtonBuilder()
+            .setCustomId(turn.base + "color_" + color)
+            .setLabel(info.emoji + " " + info.title)
+            .setStyle(buttonStyle(color))
+        )
+      )
+    };
+  }
+
+  // 🔄 FULL HAND SWAP SELECTION
+
+  function chooseSwap(turn) {
+    const targets = players.filter(
+      id => id !== turn.player
+    );
+
+    return {
+      content:
+        "🔄 **SWAP HANDS — WHO ARE YOU CHOOSING?** 😈\n\n" +
+        "Trade your entire remaining hand with another player!\n\n" +
+        targets.map(id =>
+          "Player " + (players.indexOf(id) + 1) +
+          ": <@" + id + "> — " +
+          hands.get(id).length + " cards"
+        ).join("\n"),
+
+      components: rowsOf(
+        targets.map(id => {
+          const name =
+            channel.guild?.members?.cache?.get(id)?.displayName ||
+            "Player " + (players.indexOf(id) + 1);
+
+          return new ButtonBuilder()
+            .setCustomId(turn.base + "swap_" + id)
+            .setLabel(
+              name.slice(0, 50) +
+              " • " +
+              hands.get(id).length +
+              " cards"
+            )
+            .setStyle(ButtonStyle.Primary);
+        })
+      ),
+
+      allowedMentions: {
+        parse: []
+      }
+    };
+  }
+
+  function pendingPrompt(turn) {
+    return turn.pending.kind === "wild"
+      ? chooseColor(turn)
+      : chooseSwap(turn);
+  }
 
   async function handleClick(interaction) {
     const reply = (content, extra = {}) =>
@@ -921,13 +988,18 @@ async function play(channel, game, isActive) {
     const top = discard[discard.length - 1];
     const myTurn = id === turn.player;
 
-    // 🃏 SHOW PRIVATE CARDS WITH CLICKABLE BUTTONS
+    // 🃏 PRIVATE CARD DISPLAY
 
     if (customId === turn.base + "view") {
+      if (myTurn && turn.pending) {
+        return await interaction.editReply(
+          pendingPrompt(turn)
+        );
+      }
+
       const valid = new Set();
-      const playable = [];
       const seen = new Set();
-      const components = [];
+      const buttons = [];
 
       if (myTurn) {
         hand.forEach((card, index) => {
@@ -940,46 +1012,21 @@ async function play(channel, game, isActive) {
           if (seen.has(key)) return;
 
           seen.add(key);
-          playable.push({ card, index });
+
+          buttons.push(
+            new ButtonBuilder()
+              .setCustomId(turn.base + "play_" + index)
+              .setLabel(cardName(card))
+              .setStyle(buttonStyle(card.color))
+          );
         });
-
-        if (turn.wildIndex !== null) {
-          components.push(colorButtons(turn));
-
-        } else {
-          for (
-            let i = 0;
-            i < playable.length;
-            i += 5
-          ) {
-            const row = new ActionRowBuilder();
-
-            for (
-              const { card, index }
-              of playable.slice(i, i + 5)
-            ) {
-              row.addComponents(
-                new ButtonBuilder()
-                  .setCustomId(
-                    turn.base + "play_" + index
-                  )
-                  .setLabel(cardName(card))
-                  .setStyle(buttonStyle(card.color))
-              );
-            }
-
-            components.push(row);
-          }
-        }
       }
 
       const instructions = !myTurn
         ? "Wait for your turn, babe!"
-        : turn.wildIndex !== null
-          ? "🌈 Choose your Wild color."
-          : playable.length
-            ? "Tap a matching card button below to play it!"
-            : "No matching cards. Tap Draw & Pass on the game board.";
+        : buttons.length
+          ? "Tap a matching card button below to play it!"
+          : "No matching cards. Tap Draw & Pass on the game board.";
 
       return await reply(
         "💋 **YOUR PRIVATE CARDS** — " +
@@ -996,7 +1043,7 @@ async function play(channel, game, isActive) {
             )
           ],
 
-          components
+          components: rowsOf(buttons)
         }
       );
     }
@@ -1013,33 +1060,90 @@ async function play(channel, game, isActive) {
       );
     }
 
-    // ➕ DRAW CARD
+    // 🌈 COMPLETE WILD OR SWAP SELECTION
 
-    if (customId === turn.base + "draw") {
-      if (turn.wildIndex !== null) {
+    if (turn.pending) {
+      const { kind, index } = turn.pending;
+
+      if (
+        kind === "wild" &&
+        customId.startsWith(turn.base + "color_")
+      ) {
+        const color = customId.slice(
+          (turn.base + "color_").length
+        );
+
+        if (
+          hand[index]?.kind !== "wild" ||
+          !Object.hasOwn(COLORS, color)
+        ) {
+          return await reply(
+            "💔 That Wild selection expired!"
+          );
+        }
+
+        turn.finish({
+          type: "play",
+          index,
+          color
+        });
+
         return await reply(
-          "🌈 Choose your Wild color first!",
-          { components: [colorButtons(turn)] }
+          "🌈 Wild played! " +
+          COLORS[color].title +
+          " is now active!"
         );
       }
 
-      turn.finish({ type: "draw" });
+      if (
+        kind === "swap" &&
+        customId.startsWith(turn.base + "swap_")
+      ) {
+        const target = customId.slice(
+          (turn.base + "swap_").length
+        );
+
+        if (
+          hand[index]?.kind !== "swap" ||
+          target === id ||
+          !players.includes(target)
+        ) {
+          return await reply(
+            "💔 That player can't be selected!"
+          );
+        }
+
+        turn.finish({
+          type: "play",
+          index,
+          target
+        });
+
+        return await reply(
+          "🔄 Swap locked in, babe!"
+        );
+      }
+
+      return await interaction.editReply(
+        pendingPrompt(turn)
+      );
+    }
+
+    // ➕ DRAW & PASS
+
+    if (customId === turn.base + "draw") {
+      turn.finish({
+        type: "draw"
+      });
 
       return await reply(
         "🃏 Drawing a card and passing!"
       );
     }
 
-    // 🎴 CLICK A CARD TO PLAY IT
+    // 🎴 PLAY CARD
 
     if (customId.startsWith(turn.base + "play_")) {
-      if (turn.wildIndex !== null) {
-        return await reply(
-          "🌈 Choose your Wild color first!",
-          { components: [colorButtons(turn)] }
-        );
-      }
-
       const index = Number(
         customId.slice(
           (turn.base + "play_").length
@@ -1058,12 +1162,17 @@ async function play(channel, game, isActive) {
         );
       }
 
-      if (card.kind === "wild") {
-        turn.wildIndex = index;
+      if (
+        card.kind === "wild" ||
+        (card.kind === "swap" && hand.length > 1)
+      ) {
+        turn.pending = {
+          kind: card.kind,
+          index
+        };
 
-        return await reply(
-          "🌈 Choose the next color!",
-          { components: [colorButtons(turn)] }
+        return await interaction.editReply(
+          pendingPrompt(turn)
         );
       }
 
@@ -1074,39 +1183,6 @@ async function play(channel, game, isActive) {
 
       return await reply(
         "💋 You played " + cardName(card) + "!"
-      );
-    }
-
-    // 🌈 WILD COLOR BUTTONS
-
-    if (customId.startsWith(turn.base + "color_")) {
-      const color = customId.slice(
-        (turn.base + "color_").length
-      );
-
-      const index = turn.wildIndex;
-
-      if (
-        index === null ||
-        hand[index]?.kind !== "wild" ||
-        !Object.hasOwn(COLORS, color)
-      ) {
-        return await reply(
-          "💔 That Wild selection expired!"
-        );
-      }
-
-      turn.finish({
-        type: "play",
-        index,
-        color
-      });
-
-      return await reply(
-        "🌈 Wild played! " +
-        COLORS[color].emoji + " " +
-        COLORS[color].title +
-        " is now active!"
       );
     }
 
@@ -1122,9 +1198,9 @@ async function play(channel, game, isActive) {
       "🌈🃏 **WELCOME TO LS UNO — BOT BABE EDITION!** 💋\n\n" +
       "Match the color, number or action. Wild can be played anytime.\n\n" +
       "🌈 Wild — choose the next color.\n" +
-      "➕ Draw — next player draws one extra card.\n" +
-      "🔄 Swap — exchange a random card with the next player.\n" +
-      "⏭️ Skip — skip the next player.\n" +
+      "➕ Draw — next player receives one extra card before their turn.\n" +
+      "🔄 Swap — choose someone and exchange your entire remaining hand.\n" +
+      "⏭️ Skip — the next player's turn is skipped.\n" +
       "⚡ Double Play — take another turn.\n\n" +
       "Tap **My Cards**, then tap the card you want to play.\n" +
       "First to empty their hand wins! 🏆"
@@ -1137,8 +1213,10 @@ async function play(channel, game, isActive) {
     ) {
       const player = players[turnIndex];
 
-      const nextPlayer =
-        players[(turnIndex + 1) % players.length];
+      const nextIndex =
+        (turnIndex + 1) % players.length;
+
+      const nextPlayer = players[nextIndex];
 
       const hand = hands.get(player);
 
@@ -1155,7 +1233,7 @@ async function play(channel, game, isActive) {
       const turn = {
         base,
         player,
-        wildIndex: null,
+        pending: null,
         done: false,
         timer: null,
 
@@ -1211,7 +1289,8 @@ async function play(channel, game, isActive) {
                 : " cards"
             )
           ).join("\n") +
-          "\n\n⏳ 60 seconds. Tap My Cards to play!",
+          "\n\n⏳ " + (TURN_MS / 1000) +
+          " seconds. Tap My Cards to play!",
 
         files: [
           new AttachmentBuilder(
@@ -1233,10 +1312,14 @@ async function play(channel, game, isActive) {
 
         turn.timer = setInterval(() => {
           if (!isActive()) {
-            turn.finish({ type: "stopped" });
+            turn.finish({
+              type: "stopped"
+            });
 
           } else if (Date.now() >= deadline) {
-            turn.finish({ type: "timeout" });
+            turn.finish({
+              type: "timeout"
+            });
           }
         }, 1000);
       }
@@ -1254,7 +1337,7 @@ async function play(channel, game, isActive) {
         return;
       }
 
-      let advance = 1;
+      let nextTurn = nextIndex;
 
       if (move.type === "play") {
         missed.set(player, 0);
@@ -1271,13 +1354,13 @@ async function play(channel, game, isActive) {
           "💋 <@" + player + "> played **" +
           cardName(card) + "**!";
 
-        // 🏆 WINNER ANNOUNCEMENT
+        // 🏆 WINNER
 
         if (!hand.length) {
           await channel.send({
             content:
               "🏆💋 **LS UNO WINNER!** 🏆\n\n" +
-              "👑 Congratulations, <@" + player + ">!\n\n" +
+              "👑 Congratulations, <@" + player + ">!\n" +
               "You played every card! You ate that UP, babe! 😍🔥",
 
             allowedMentions: {
@@ -1289,62 +1372,125 @@ async function play(channel, game, isActive) {
           return;
         }
 
-        // ⚡ SPECIAL CARDS
+        // ⚡ SPECIAL CARD EFFECTS
 
         switch (card.kind) {
           case "wild":
             lastAction +=
-              " 🌈 New color: " +
-              COLORS[activeColor].title + ".";
+              "\n🌈 New color: **" +
+              COLORS[activeColor].title + "**.";
             break;
 
-          case "draw":
-            lastAction += drawCard(nextPlayer)
-              ? " ➕ <@" + nextPlayer +
-                "> draws one extra card!"
-              : " ➕ No card left to draw!";
+          // ➕ ACTUALLY ADD A CARD TO THE NEXT HAND
+
+          case "draw": {
+            const before =
+              hands.get(nextPlayer).length;
+
+            const drawn = drawCard(nextPlayer);
+
+            const after =
+              hands.get(nextPlayer).length;
+
+            if (drawn) {
+              lastAction +=
+                "\n➕ **<@" + nextPlayer +
+                "> received an extra card!** " +
+                "(" + before + " → " +
+                after + " cards)";
+
+            } else {
+              lastAction +=
+                "\n➕ No cards were available to draw.";
+            }
+
+            console.log(
+              "LS UNO DRAW:",
+              nextPlayer,
+              before,
+              "->",
+              after
+            );
+
             break;
+          }
+
+          // ⏭️ SKIP THE NEXT PLAYER
+
+          case "skip":
+            nextTurn =
+              (nextIndex + 1) % players.length;
+
+            lastAction +=
+              "\n⏭️ **<@" + nextPlayer +
+              ">'s turn was skipped!**\n" +
+              "👑 Next up: <@" +
+              players[nextTurn] + ">";
+
+            console.log(
+              "LS UNO SKIP:",
+              nextPlayer,
+              "next:",
+              players[nextTurn]
+            );
+
+            break;
+
+          // 🔄 SWAP ENTIRE HANDS
 
           case "swap": {
-            const nextHand = hands.get(nextPlayer);
+            const target = move.target;
 
-            if (hand.length && nextHand.length) {
-              const a = Math.floor(
-                Math.random() * hand.length
+            const theirHand = hands.get(target);
+
+            if (!theirHand) {
+              throw new Error(
+                "LS UNO swap target unavailable"
               );
+            }
 
-              const b = Math.floor(
-                Math.random() * nextHand.length
-              );
+            hands.set(player, theirHand);
 
-              [hand[a], nextHand[b]] =
-                [nextHand[b], hand[a]];
+            hands.set(target, hand);
 
+            lastAction +=
+              "\n🔄 **FULL HAND SWAP!**\n" +
+              "<@" + player + "> now has " +
+              theirHand.length + " cards.\n" +
+              "<@" + target + "> now has " +
+              hand.length + " cards.";
+
+            console.log(
+              "LS UNO SWAP:",
+              player,
+              theirHand.length,
+              target,
+              hand.length
+            );
+
+            if (hand.length === 1) {
               lastAction +=
-                " 🔄 Swapped a random card with <@" +
-                nextPlayer + ">!";
+                "\n🚨 <@" + target +
+                "> has ONE card left!";
             }
 
             break;
           }
 
-          case "skip":
-            lastAction +=
-              " ⏭️ <@" + nextPlayer +
-              "> is skipped!";
-
-            advance = 2;
-            break;
+          // ⚡ ANOTHER TURN
 
           case "double":
-            lastAction +=
-              " ⚡ Take another turn, babe!";
+            nextTurn = turnIndex;
 
-            advance = 0;
+            lastAction +=
+              "\n⚡ **Take another turn, babe!**";
+
             break;
         }
 
-        if (hand.length === 1) {
+        // 🚨 ONE CARD LEFT
+
+        if (hands.get(player).length === 1) {
           lastAction +=
             "\n🚨 **LS UNO ALERT! <@" +
             player +
@@ -1363,7 +1509,11 @@ async function play(channel, game, isActive) {
           lastAction =
             "⏰ <@" + player +
             "> ran out of time and " +
-            (drawn ? "drew a card." : "passed.");
+            (
+              drawn
+                ? "drew a card."
+                : "passed."
+            );
 
           if (count >= 2) {
             deck.push(...hand);
@@ -1396,8 +1546,7 @@ async function play(channel, game, isActive) {
         }
       }
 
-      turnIndex =
-        (turnIndex + advance) % players.length;
+      turnIndex = nextTurn;
     }
 
     if (!isActive()) return;
@@ -1417,7 +1566,9 @@ async function play(channel, game, isActive) {
 
     } else if (turnNo >= MAX_TURNS) {
       const minimum = Math.min(
-        ...players.map(id => hands.get(id).length)
+        ...players.map(
+          id => hands.get(id).length
+        )
       );
 
       const winners = players.filter(
@@ -1428,8 +1579,8 @@ async function play(channel, game, isActive) {
         content:
           "⏰ **LS UNO FINISHED — turn limit reached**\n\n" +
           "Fewest cards (" + minimum + "): " +
-          winners.map(id =>
-            "<@" + id + ">"
+          winners.map(
+            id => "<@" + id + ">"
           ).join(", ") +
           " 🏆",
 
