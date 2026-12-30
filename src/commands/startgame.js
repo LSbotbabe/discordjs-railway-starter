@@ -1,9 +1,7 @@
+
 // 🎮 LS BOT BABE — START GAME COMMAND
 
-const {
-  SlashCommandBuilder,
-  PermissionFlagsBits
-} = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
 
 const gameManager = require("./gameManager");
 
@@ -25,7 +23,8 @@ module.exports = {
     ),
 
   async execute(interaction) {
-    // 👑 Server owner or LS Hosts only
+    // 👑 Allow LS Members, Hosts and Server Owner
+
     const allowedRoleIds = [
       "1536050723542794351",
       "1536227795246645299"
@@ -36,27 +35,34 @@ module.exports = {
 
     const hasAllowedRole =
       interaction.member?.roles?.cache?.some(role =>
+        role.name === "LS Member" ||
         allowedRoleIds.includes(role.id)
       ) ?? false;
 
     if (!isOwner && !hasAllowedRole) {
       return interaction.reply({
-        content: "💋 Only LS Hosts and Server Owners can start games!",
+        content:
+          "💋 Only verified LS Members and Hosts can start games!",
         ephemeral: true
       });
     }
 
     // 🎮 Only one game at a time
+
     if (gameManager.getActiveGame()) {
       return interaction.reply({
-        content: "🎮 Babyyy! There's already a game running!",
+        content:
+          "🎮 Babyyy! There's already a game running!",
         ephemeral: true
       });
     }
 
-    const gameId = interaction.options.getString("game");
+    const gameId =
+      interaction.options.getString("game");
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({
+      ephemeral: true
+    });
 
     try {
       const game = await gameManager.announceGame(
@@ -74,6 +80,7 @@ module.exports = {
       await interaction.editReply(
         `💖 ${game.name} has officially started!`
       );
+
     } catch (error) {
       console.error("LS Game Start Error:", error);
 
