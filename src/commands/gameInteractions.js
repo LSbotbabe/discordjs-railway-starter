@@ -23,6 +23,11 @@ function createJoinButton() {
 // 🎮 Handle game button clicks
 
 async function handleGameInteraction(interaction) {
+   // 🁫 LS DOMINOES BUTTONS
+  if (interaction.isButton() &&
+      interaction.customId.startsWith("lsdom_")) {
+    return await dominoes.handleInteraction(interaction);
+  }
   if (!interaction.isButton()) return false;
   if (interaction.customId !== "ls_game_join") return false;
 
