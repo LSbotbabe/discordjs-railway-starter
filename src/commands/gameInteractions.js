@@ -1,4 +1,3 @@
-
 // 🎮 LS BOT BABE — GAME INTERACTIONS
 
 const {
@@ -9,6 +8,7 @@ const {
 
 const gameManager = require("./gameManager");
 const dominoes = require("./dominoes");
+const memoryMatch = require("./memorymatch");
 
 // 💖 Create JOIN GAME button
 
@@ -24,11 +24,25 @@ function createJoinButton() {
 // 🎮 Handle game button clicks
 
 async function handleGameInteraction(interaction) {
-   // 🁫 LS DOMINOES BUTTONS
-  if (interaction.isButton() &&
-      interaction.customId.startsWith("lsdom_")) {
+
+  // 🧠 LS MEMORY MATCH BUTTONS
+
+  if (
+    interaction.isButton() &&
+    interaction.customId.startsWith("lsmem_")
+  ) {
+    return await memoryMatch.handleInteraction(interaction);
+  }
+
+  // 🁫 LS DOMINOES BUTTONS
+
+  if (
+    interaction.isButton() &&
+    interaction.customId.startsWith("lsdom_")
+  ) {
     return await dominoes.handleInteraction(interaction);
   }
+
   if (!interaction.isButton()) return false;
   if (interaction.customId !== "ls_game_join") return false;
 
