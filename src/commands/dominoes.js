@@ -52,7 +52,7 @@ function tileName(tile) {
 
 function sides(tile, chain) {
   const left = chain[0].a;
-  const right = chain[chain.length - 1].b;
+  const right = chain.at(-1).b;
 
   return [
     ...(tile.a === left || tile.b === left
@@ -65,7 +65,9 @@ function sides(tile, chain) {
 
 function placeTile(tile, side, chain) {
   if (!sides(tile, chain).includes(side)) {
-    throw new Error("Domino does not match that end");
+    throw new Error(
+      "Domino does not match that end"
+    );
   }
 
   const reversed = {
@@ -76,11 +78,15 @@ function placeTile(tile, side, chain) {
 
   if (side === "left") {
     chain.unshift(
-      tile.b === chain[0].a ? tile : reversed
+      tile.b === chain[0].a
+        ? tile
+        : reversed
     );
   } else {
     chain.push(
-      tile.a === chain.at(-1).b ? tile : reversed
+      tile.a === chain.at(-1).b
+        ? tile
+        : reversed
     );
   }
 }
@@ -118,7 +124,7 @@ function chunk(name, data) {
   ]);
 }
 
-// 🁫 AUTOMATIC DOMINO CHAIN LAYOUT
+// 🁫 AUTOMATIC DOMINO TABLE LAYOUT
 
 function boardLayout(chain) {
   return chain.map((tile, i) => {
@@ -131,17 +137,18 @@ function boardLayout(chain) {
         tile,
 
         x: 1 + 2 * (
-          forward ? position : 3 - position
+          forward ? position : 3-position
         ),
 
         y: lane * 3,
 
         direction: forward
-          ? "right" : "left",
+          ? "right"
+          : "left",
 
         openStart: i === 0,
 
-        openEnd: i === chain.length - 1
+        openEnd: i === chain.length-1
       };
     }
 
@@ -150,13 +157,13 @@ function boardLayout(chain) {
 
       x: forward ? 9 : 0,
 
-      y: lane * 3 + (position - 4) * 2,
+      y: lane*3 + (position-4)*2,
 
       direction: "down",
 
       openStart: i === 0,
 
-      openEnd: i === chain.length - 1
+      openEnd: i === chain.length-1
     };
   });
 }
@@ -186,16 +193,18 @@ function renderTiles(items, isHand = false) {
     )
   );
 
-  const width =
-    (maxX - minX) * CELL + PAD * 2;
+  const width = Math.ceil(
+    (maxX-minX)*CELL + PAD*2
+  );
 
-  const height =
-    (maxY - minY) * CELL + PAD * 2;
+  const height = Math.ceil(
+    (maxY-minY)*CELL + PAD*2
+  );
 
-  const sw = width * AA;
-  const sh = height * AA;
+  const sw = width*AA;
+  const sh = height*AA;
 
-  const pixels = Buffer.alloc(sw * sh * 3);
+  const pixels = Buffer.alloc(sw*sh*3);
 
   const gold = [201,165,91];
   const ivory = [251,239,209];
@@ -203,52 +212,56 @@ function renderTiles(items, isHand = false) {
   const ink = [32,29,30];
 
   function paint(
-    x, y, w, h, color,
+    x,y,w,h,color,
     inside = () => true
   ) {
     for (
-      let py = Math.max(0, Math.floor(y * AA));
-      py < Math.min(sh, Math.ceil((y + h) * AA));
+      let py = Math.max(0,Math.floor(y*AA));
+      py < Math.min(sh,Math.ceil((y+h)*AA));
       py++
     ) {
       for (
-        let px = Math.max(0, Math.floor(x * AA));
-        px < Math.min(sw, Math.ceil((x + w) * AA));
+        let px = Math.max(0,Math.floor(x*AA));
+        px < Math.min(sw,Math.ceil((x+w)*AA));
         px++
       ) {
-        const fx = (px + 0.5) / AA;
-        const fy = (py + 0.5) / AA;
+        const fx = (px+0.5)/AA;
+        const fy = (py+0.5)/AA;
 
-        if (!inside(fx, fy)) continue;
+        if (!inside(fx,fy)) continue;
 
-        const k = (py * sw + px) * 3;
+        const k = (py*sw+px)*3;
 
         pixels[k] = color[0];
-        pixels[k + 1] = color[1];
-        pixels[k + 2] = color[2];
+        pixels[k+1] = color[1];
+        pixels[k+2] = color[2];
       }
     }
   }
 
-  function rounded(x, y, w, h, r, color) {
-    paint(x, y, w, h, color, (px, py) => {
+  function rounded(x,y,w,h,r,color) {
+    paint(x,y,w,h,color,(px,py) => {
       const dx = Math.max(
-        x + r - px, 0, px - (x + w - r)
+        x+r-px,
+        0,
+        px-(x+w-r)
       );
 
       const dy = Math.max(
-        y + r - py, 0, py - (y + h - r)
+        y+r-py,
+        0,
+        py-(y+h-r)
       );
 
-      return dx * dx + dy * dy <= r * r;
+      return dx*dx + dy*dy <= r*r;
     });
   }
 
-  function circle(x, y, r, color) {
+  function circle(x,y,r,color) {
     paint(
-      x-r, y-r, r*2, r*2, color,
-      (px, py) =>
-        (px-x)**2 + (py-y)**2 <= r*r
+      x-r,y-r,r*2,r*2,color,
+      (px,py) =>
+        (px-x)**2+(py-y)**2 <= r*r
     );
   }
 
@@ -259,30 +272,24 @@ function renderTiles(items, isHand = false) {
   );
 
   rounded(
-    3, 3, width-6, height-6, 9, gold
+    3,3,width-6,height-6,9,gold
   );
 
   rounded(
-    5, 5, width-10, height-10, 8,
+    5,5,width-10,height-10,8,
     isHand ? [23,21,30] : [31,67,53]
   );
 
   for (const item of items) {
-    const { tile, direction } = item;
+    const { tile,direction } = item;
 
     const vertical = direction === "down";
 
-    const x =
-      PAD + (item.x-minX)*CELL + 1;
+    const x = PAD+(item.x-minX)*CELL+1;
+    const y = PAD+(item.y-minY)*CELL+1;
 
-    const y =
-      PAD + (item.y-minY)*CELL + 1;
-
-    const w =
-      (vertical ? CELL : CELL*2)-2;
-
-    const h =
-      (vertical ? CELL*2 : CELL)-2;
+    const w = (vertical?CELL:CELL*2)-2;
+    const h = (vertical?CELL*2:CELL)-2;
 
     rounded(
       x,y+2,w,h,5,[13,21,18]
@@ -307,11 +314,8 @@ function renderTiles(items, isHand = false) {
     const exit = 1-entry;
 
     values.forEach((value,j) => {
-      const hx =
-        x+(vertical?0:j*CELL);
-
-      const hy =
-        y+(vertical?j*CELL:0);
+      const hx = x+(vertical?0:j*CELL);
+      const hy = y+(vertical?j*CELL:0);
 
       const open =
         (item.openStart && j===entry) ||
@@ -365,7 +369,7 @@ function renderTiles(items, isHand = false) {
   for (let y=0;y<height;y++) {
     for (let x=0;x<width;x++) {
       for (let c=0;c<3;c++) {
-        let total=0;
+        let total = 0;
 
         for (let dy=0;dy<AA;dy++) {
           for (let dx=0;dx<AA;dx++) {
@@ -400,19 +404,51 @@ function renderBoard(chain) {
   );
 }
 
-function renderHand(hand,chain,myTurn) {
-  return renderTiles(
-    hand.map((tile,i) => ({
-      tile,
-      x:i%7,
-      y:Math.floor(i/7)*3,
-      direction:"down",
+// 👑 COMBINED BOARD AND PRIVATE HAND
 
-      playable:
-        myTurn && sides(tile,chain).length>0
-    })),
-    true
+function renderPrivateTable(hand,chain,myTurn) {
+  const table = boardLayout(chain);
+
+  const left = Math.min(
+    ...table.map(t => t.x)
   );
+
+  const right = Math.max(
+    ...table.map(t =>
+      t.x+(t.direction==="down"?1:2)
+    )
+  );
+
+  const bottom = Math.max(
+    ...table.map(t =>
+      t.y+(t.direction==="down"?2:1)
+    )
+  );
+
+  const columns = Math.max(
+    1,Math.min(7,hand.length)
+  );
+
+  const handStart =
+    (left+right-columns)/2;
+
+  const privateTiles = hand.map((tile,i) => ({
+    tile,
+
+    x:handStart+(i%columns),
+
+    y:bottom+1+Math.floor(i/columns)*3,
+
+    direction:"down",
+
+    playable:
+      myTurn && sides(tile,chain).length>0
+  }));
+
+  return renderTiles([
+    ...table,
+    ...privateTiles
+  ]);
 }
 
 // 🎮 LS DOMINOES INTERACTIONS
@@ -428,18 +464,30 @@ async function handleInteraction(interaction) {
   try {
     const handler = activeHandler;
 
-    await interaction.deferReply({
-      flags:64
-    });
+    // 🔒 Refresh private panels instead
+    // of sending additional messages
 
-    if (!handler || handler !== activeHandler) {
+    if (interaction.message?.flags?.has(64)) {
+      await interaction.deferUpdate();
+    } else {
+      await interaction.deferReply({
+        flags:64
+      });
+    }
+
+    if (!handler || handler!==activeHandler) {
       await interaction.editReply({
         content:
-          "💋 This dominoes game has ended!"
+          "💋 This dominoes game has ended!",
+
+        components:[],
+        attachments:[]
       });
-    } else {
-      await handler(interaction);
+
+      return true;
     }
+
+    await handler(interaction);
 
   } catch (error) {
     console.error(
@@ -455,7 +503,9 @@ async function handleInteraction(interaction) {
       interaction.replied
     ) {
       await interaction.editReply({
-        content
+        content,
+        components:[],
+        attachments:[]
       }).catch(() => {});
 
     } else {
@@ -469,7 +519,7 @@ async function handleInteraction(interaction) {
   return true;
 }
 
-// 🎮 LS DOMINOES GAME ENGINE
+// 👑 LS DOMINOES GAME ENGINE
 
 async function play(channel,game,isActive) {
   const players = [...new Set(game.players)];
@@ -489,11 +539,10 @@ async function play(channel,game,isActive) {
 
   for (const id of players) {
     hands.set(id,deck.splice(0,7));
-
     missed.set(id,0);
   }
 
-  // 🁫 Start with the highest double
+  // 🁫 Highest double opens the game
 
   let opening = null;
 
@@ -529,7 +578,6 @@ async function play(channel,game,isActive) {
   let blocked = 0;
   let current = null;
   let board = null;
-  let notice = null;
 
   let lastAction =
     "<@"+opening.id+"> opened with **"+
@@ -555,7 +603,7 @@ async function play(channel,game,isActive) {
   function openEnds() {
     return (
       "⟵ Left: **"+chain[0].a+
-      "**  |  Right: **"+chain.at(-1).b+
+      "** | Right: **"+chain.at(-1).b+
       "** ⟶"
     );
   }
@@ -568,7 +616,9 @@ async function play(channel,game,isActive) {
           .setCustomId(
             turn.base+"play_"+tile.id
           )
+
           .setLabel(tileName(tile))
+
           .setStyle(ButtonStyle.Success)
       );
   }
@@ -586,15 +636,20 @@ async function play(channel,game,isActive) {
       .setStyle(ButtonStyle.Secondary);
   }
 
-  // 🁫 PRIVATE DOMINOES + CURRENT GAME BOARD
+  // 💋 PRIVATE GAME TABLE
 
   function handPayload(id,turn,extra="") {
     const hand = hands.get(id);
+
     const myTurn = id===turn.player;
 
     const buttons = myTurn
       ? tileButtons(hand,turn)
       : [];
+
+    const hasMatch = hand.some(
+      tile => sides(tile,chain).length
+    );
 
     if (myTurn && !buttons.length) {
       buttons.push(drawButton(turn));
@@ -602,36 +657,31 @@ async function play(channel,game,isActive) {
 
     return {
       content:
-        "💋 **YOUR PRIVATE DOMINOES** — "+
-        hand.length+" tiles\n\n"+
-        openEnds()+"\n\n"+
+        "👑 **LS DOMINO LOUNGE** 💋\n\n"+
+        openEnds()+"\n"+
+        "**Your private dominoes:** "+
+        hand.length+"\n\n"+
         extra+
         (
           myTurn
             ? (
-              hand.some(
-                t => sides(t,chain).length
-              )
-                ? "Tap a matching domino to play!"
-                : "No match. Draw a tile or pass."
+              hasMatch
+                ? "💚 Tap a matching domino to play!"
+                : "➕ Draw a tile or pass."
             )
-            : "Wait for your turn, babe!"
+            : "💋 Wait for your turn!"
         ),
 
-      // 👑 Show the board and private hand together
+      attachments:[],
 
-      files: [
+      files:[
         new AttachmentBuilder(
-          renderBoard(chain),
-          {
-            name:"current-board.png"
-          }
-        ),
+          renderPrivateTable(
+            hand,chain,myTurn
+          ),
 
-        new AttachmentBuilder(
-          renderHand(hand,chain,myTurn),
           {
-            name:"your-dominoes.png"
+            name:"ls-private-table.png"
           }
         )
       ],
@@ -640,13 +690,13 @@ async function play(channel,game,isActive) {
     };
   }
 
-  // ⟵ CHOOSE WHICH END TO PLAY ON ⟶
+  // ⟵ CHOOSE LEFT OR RIGHT ⟶
 
   function endChoice(turn,tile) {
     return {
       content:
         "🁫 **Where should "+
-        tileName(tile)+" go?**\n"+
+        tileName(tile)+" go?**\n\n"+
         openEnds(),
 
       components:rows(
@@ -668,13 +718,34 @@ async function play(channel,game,isActive) {
     };
   }
 
+  // 🗑️ REMOVE PRIVATE PANEL AFTER PLAYING
+
+  async function closePrivate(interaction) {
+    try {
+      await interaction.deleteReply();
+
+    } catch (error) {
+      await interaction.editReply({
+        content:"💋 Turn complete.",
+        components:[],
+        attachments:[]
+      }).catch(() => {});
+    }
+  }
+
   async function handleClick(interaction) {
     const id = interaction.user.id;
+
     const custom = interaction.customId;
+
     const turn = current;
 
     const reply = content =>
-      interaction.editReply({content});
+      interaction.editReply({
+        content,
+        components:[],
+        attachments:[]
+      });
 
     if (
       !isActive() ||
@@ -698,7 +769,10 @@ async function play(channel,game,isActive) {
     // 🁫 VIEW PRIVATE DOMINOES
 
     if (custom===turn.base+"view") {
-      if (turn.player===id && turn.pending) {
+      if (
+        turn.player===id &&
+        turn.pending
+      ) {
         return await interaction.editReply(
           endChoice(turn,turn.pending)
         );
@@ -715,7 +789,7 @@ async function play(channel,game,isActive) {
       );
     }
 
-    // ⟵ LEFT OR RIGHT END ⟶
+    // ⟵ PLACE ON LEFT OR RIGHT ⟶
 
     if (turn.pending) {
       const side = custom.slice(
@@ -734,10 +808,9 @@ async function play(channel,game,isActive) {
           side
         });
 
-        return await reply(
-          "🁫 Played "+tileName(tile)+
-          " on the "+side+"!"
-        );
+        // No extra confirmation message
+
+        return await closePrivate(interaction);
       }
 
       return await interaction.editReply(
@@ -745,7 +818,7 @@ async function play(channel,game,isActive) {
       );
     }
 
-    // ➕ DRAW A DOMINO
+    // ➕ DRAW TILE
 
     if (custom===turn.base+"draw") {
       if (
@@ -755,7 +828,8 @@ async function play(channel,game,isActive) {
       ) {
         return await interaction.editReply(
           handPayload(
-            id,turn,
+            id,
+            turn,
             "You already have a matching tile!\n\n"
           )
         );
@@ -766,9 +840,7 @@ async function play(channel,game,isActive) {
           type:"pass"
         });
 
-        return await reply(
-          "✋ No draw tiles left. Passing your turn!"
-        );
+        return await closePrivate(interaction);
       }
 
       const tile = deck.pop();
@@ -779,16 +851,19 @@ async function play(channel,game,isActive) {
 
       turn.drew = true;
 
+      // Refresh the private panel
+
       return await interaction.editReply(
         handPayload(
-          id,turn,
+          id,
+          turn,
           "🁫 You drew **"+
           tileName(tile)+"**.\n\n"
         )
       );
     }
 
-    // 🁫 PLAY A DOMINO
+    // 🁫 PLAY TILE
 
     if (custom.startsWith(turn.base+"play_")) {
       const tileId = custom.slice(
@@ -827,9 +902,9 @@ async function play(channel,game,isActive) {
         side:valid[0]
       });
 
-      return await reply(
-        "🁫 Played "+tileName(tile)+"!"
-      );
+      // Delete private panel after playing
+
+      return await closePrivate(interaction);
     }
 
     await reply(
@@ -837,17 +912,24 @@ async function play(channel,game,isActive) {
     );
   }
 
-  // 👑 KEEP THE GAME BOARD AT THE BOTTOM
+  // 👑 PUBLIC GAME BOARD
+  // ONE BOARD — NO EXTRA TURN REMINDERS
 
   async function updateBoard(
-    content,components=[]
+    content,
+    components=[],
+    pingPlayer=null,
+    winnerIds=[]
   ) {
-    const payload = {
+    const previousBoard = board;
+
+    board = await channel.send({
       content,
 
       files:[
         new AttachmentBuilder(
           renderBoard(chain),
+
           {
             name:"ls-domino-board.png"
           }
@@ -857,18 +939,23 @@ async function play(channel,game,isActive) {
       components,
 
       allowedMentions:{
-        parse:[]
+        parse:[],
+
+        users:pingPlayer
+          ? [pingPlayer]
+          : winnerIds
       }
-    };
+    });
 
-    // 🗑️ Delete the old board after posting the new one
-
-    const previousBoard = board;
-
-    board = await channel.send(payload);
+    // 🗑️ Delete previous game board
 
     if (previousBoard) {
-      await previousBoard.delete().catch(() => {});
+      await previousBoard.delete()
+        .catch(async () => {
+          await previousBoard.edit({
+            components:[]
+          }).catch(() => {});
+        });
     }
   }
 
@@ -879,26 +966,23 @@ async function play(channel,game,isActive) {
     ).join("\n");
   }
 
-  // 🏆 FINAL GAME RESULTS
+  // 🏆 WINNER ANNOUNCEMENT
 
   async function finishGame(winners,reason) {
     await updateBoard(
       "🏆 **LS DOMINOES — "+reason+"** 💋\n\n"+
-      winners.map(id => "<@"+id+">").join(", ")+
-      " wins!\n\n"+openEnds()+"\n\n"+counts()
+      "👑 Congratulations, "+
+      winners.map(id =>
+        "<@"+id+">"
+      ).join(", ")+
+      "! 🔥\n\n"+
+      openEnds()+"\n\n"+
+      counts(),
+
+      [],
+      null,
+      winners
     );
-
-    await channel.send({
-      content:
-        "👑 Congratulations, "+
-        winners.map(id => "<@"+id+">").join(", ")+
-        "! 🔥",
-
-      allowedMentions:{
-        parse:[],
-        users:winners
-      }
-    });
   }
 
   activeHandler = handleClick;
@@ -912,7 +996,10 @@ async function play(channel,game,isActive) {
       "Each turn has 60 seconds. Two missed turns removes a player."
     );
 
-    while (players.length>1 && isActive()) {
+    while (
+      players.length>1 &&
+      isActive()
+    ) {
       const player = players[turnIndex];
 
       const base = prefix+(++turnNo)+"_";
@@ -926,6 +1013,7 @@ async function play(channel,game,isActive) {
       const turn = {
         base,
         player,
+
         pending:null,
         done:false,
         drew:false,
@@ -954,34 +1042,21 @@ async function play(channel,game,isActive) {
           drawButton(turn)
         );
 
+      // 🔔 Tag player directly on the board
+
       await updateBoard(
         "👑 **LS DOMINO LOUNGE** 💋\n\n"+
         lastAction+"\n\n"+
-        "**Current turn:** <@"+player+">\n"+
+        "**Your turn:** <@"+player+">\n"+
         openEnds()+
         "\n🁫 Draw pile: "+deck.length+
         "\n\n"+counts()+
         "\n\n⏳ 60 seconds to play!",
 
-        [buttons]
+        [buttons],
+
+        player
       );
-
-      // 💋 Replace previous turn reminder
-
-      if (notice) {
-        await notice.delete().catch(() => {});
-      }
-
-      notice = await channel.send({
-        content:
-          "💋 <@"+player+">, your turn! "+
-          (board.url || "Check the game board."),
-
-        allowedMentions:{
-          parse:[],
-          users:[player]
-        }
-      }).catch(() => null);
 
       // ⏳ TURN TIMER
 
@@ -1011,7 +1086,7 @@ async function play(channel,game,isActive) {
         return;
       }
 
-      // 🁫 PLACE DOMINO ON THE TABLE
+      // 🁫 PLACE DOMINO
 
       if (move.type==="play") {
         const hand = hands.get(player);
@@ -1054,6 +1129,7 @@ async function play(channel,game,isActive) {
         }
 
       } else if (move.type==="pass") {
+
         missed.set(player,0);
 
         blocked = turn.drew
@@ -1107,7 +1183,9 @@ async function play(channel,game,isActive) {
           "> ran out of time and passed.";
 
         if (count>=2) {
-          deck.push(...hands.get(player));
+          deck.push(
+            ...hands.get(player)
+          );
 
           shuffle(deck);
 
@@ -1129,7 +1207,10 @@ async function play(channel,game,isActive) {
         (turnIndex+1)%players.length;
     }
 
-    if (isActive() && players.length===1) {
+    if (
+      isActive() &&
+      players.length===1
+    ) {
       await finishGame(
         players,
         "LAST PLAYER REMAINING"
@@ -1138,7 +1219,7 @@ async function play(channel,game,isActive) {
 
   } finally {
 
-    // 🧹 CLEAN UP AFTER GAME
+    // 🧹 GAME CLEANUP
 
     if (activeHandler===handleClick) {
       activeHandler = null;
@@ -1146,10 +1227,6 @@ async function play(channel,game,isActive) {
 
     if (current) {
       clearInterval(current.timer);
-    }
-
-    if (notice) {
-      await notice.delete().catch(() => {});
     }
 
     if (board) {
