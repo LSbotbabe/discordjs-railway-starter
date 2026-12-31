@@ -1,4 +1,3 @@
-
 // 👑 LS DOMINOES — BOT BABE EDITION
 
 const {
@@ -13,8 +12,13 @@ const { deflateSync } = require("node:zlib");
 const TURN_MS = 60000;
 
 const PIPS = [
-  [], [4], [0,8], [0,4,8], [0,2,6,8],
-  [0,2,4,6,8], [0,2,3,5,6,8]
+  [],
+  [4],
+  [0,8],
+  [0,4,8],
+  [0,2,6,8],
+  [0,2,4,6,8],
+  [0,2,3,5,6,8]
 ];
 
 function shuffle(tiles) {
@@ -193,10 +197,10 @@ function renderTiles(items, isHand = false) {
 
   const pixels = Buffer.alloc(sw * sh * 3);
 
-  const gold = [201, 165, 91];
-  const ivory = [251, 239, 209];
-  const mint = [125, 236, 171];
-  const ink = [32, 29, 30];
+  const gold = [201,165,91];
+  const ivory = [251,239,209];
+  const mint = [125,236,171];
+  const ink = [32,29,30];
 
   function paint(
     x, y, w, h, color,
@@ -302,7 +306,7 @@ function renderTiles(items, isHand = false) {
 
     const exit = 1-entry;
 
-    values.forEach((value,j)=>{
+    values.forEach((value,j) => {
       const hx =
         x+(vertical?0:j*CELL);
 
@@ -349,12 +353,12 @@ function renderTiles(items, isHand = false) {
   header.writeUInt32BE(width,0);
   header.writeUInt32BE(height,4);
 
-  header[8]=8;
-  header[9]=2;
+  header[8] = 8;
+  header[9] = 2;
 
-  const stride=width*3;
+  const stride = width*3;
 
-  const raw=Buffer.alloc(
+  const raw = Buffer.alloc(
     (stride+1)*height
   );
 
@@ -365,13 +369,13 @@ function renderTiles(items, isHand = false) {
 
         for (let dy=0;dy<AA;dy++) {
           for (let dx=0;dx<AA;dx++) {
-            total+=pixels[
+            total += pixels[
               ((y*AA+dy)*sw+x*AA+dx)*3+c
             ];
           }
         }
 
-        raw[y*(stride+1)+1+x*3+c]=
+        raw[y*(stride+1)+1+x*3+c] =
           Math.round(total/(AA*AA));
       }
     }
@@ -398,7 +402,7 @@ function renderBoard(chain) {
 
 function renderHand(hand,chain,myTurn) {
   return renderTiles(
-    hand.map((tile,i)=>({
+    hand.map((tile,i) => ({
       tile,
       x:i%7,
       y:Math.floor(i/7)*3,
@@ -422,13 +426,13 @@ async function handleInteraction(interaction) {
   ) return false;
 
   try {
-    const handler=activeHandler;
+    const handler = activeHandler;
 
     await interaction.deferReply({
       flags:64
     });
 
-    if (!handler || handler!==activeHandler) {
+    if (!handler || handler !== activeHandler) {
       await interaction.editReply({
         content:
           "💋 This dominoes game has ended!"
@@ -452,13 +456,13 @@ async function handleInteraction(interaction) {
     ) {
       await interaction.editReply({
         content
-      }).catch(()=>{});
+      }).catch(() => {});
 
     } else {
       await interaction.reply({
         content,
         flags:64
-      }).catch(()=>{});
+      }).catch(() => {});
     }
   }
 
@@ -468,7 +472,7 @@ async function handleInteraction(interaction) {
 // 🎮 LS DOMINOES GAME ENGINE
 
 async function play(channel,game,isActive) {
-  const players=[...new Set(game.players)];
+  const players = [...new Set(game.players)];
 
   if (players.length<2 || players.length>4) {
     await channel.send(
@@ -478,10 +482,10 @@ async function play(channel,game,isActive) {
     return;
   }
 
-  const deck=makeDeck();
-  const hands=new Map();
-  const missed=new Map();
-  const chain=[];
+  const deck = makeDeck();
+  const hands = new Map();
+  const missed = new Map();
+  const chain = [];
 
   for (const id of players) {
     hands.set(id,deck.splice(0,7));
@@ -489,9 +493,9 @@ async function play(channel,game,isActive) {
     missed.set(id,0);
   }
 
-  // Start with the highest double.
+  // 🁫 Start with the highest double
 
-  let opening=null;
+  let opening = null;
 
   for (const id of players) {
     for (const tile of hands.get(id)) {
@@ -499,7 +503,7 @@ async function play(channel,game,isActive) {
         (tile.a===tile.b?100:0)+tile.a+tile.b;
 
       if (!opening || rank>opening.rank) {
-        opening={
+        opening = {
           id,
           tile,
           rank
@@ -512,29 +516,30 @@ async function play(channel,game,isActive) {
     opening.id,
 
     hands.get(opening.id).filter(
-      t=>t.id!==opening.tile.id
+      t => t.id!==opening.tile.id
     )
   );
 
   chain.push(opening.tile);
 
-  let turnIndex=
+  let turnIndex =
     (players.indexOf(opening.id)+1)%players.length;
 
-  let turnNo=0;
-  let blocked=0;
-  let current=null;
-  let board=null;
-  let notice=null;
+  let turnNo = 0;
+  let blocked = 0;
+  let current = null;
+  let board = null;
+  let notice = null;
 
-  let lastAction=
+  let lastAction =
     "<@"+opening.id+"> opened with **"+
     tileName(opening.tile)+"**!";
 
-  const prefix="lsdom_"+game.startedAt+"_";
+  const prefix =
+    "lsdom_"+game.startedAt+"_";
 
   function rows(buttons) {
-    const result=[];
+    const result = [];
 
     for (let i=0;i<buttons.length;i+=5) {
       result.push(
@@ -557,8 +562,8 @@ async function play(channel,game,isActive) {
 
   function tileButtons(hand,turn) {
     return hand
-      .filter(t=>sides(t,chain).length)
-      .map(tile=>
+      .filter(t => sides(t,chain).length)
+      .map(tile =>
         new ButtonBuilder()
           .setCustomId(
             turn.base+"play_"+tile.id
@@ -581,13 +586,13 @@ async function play(channel,game,isActive) {
       .setStyle(ButtonStyle.Secondary);
   }
 
-  // 🁫 PRIVATE DOMINOES
+  // 🁫 PRIVATE DOMINOES + CURRENT GAME BOARD
 
   function handPayload(id,turn,extra="") {
-    const hand=hands.get(id);
-    const myTurn=id===turn.player;
+    const hand = hands.get(id);
+    const myTurn = id===turn.player;
 
-    const buttons=myTurn
+    const buttons = myTurn
       ? tileButtons(hand,turn)
       : [];
 
@@ -598,14 +603,14 @@ async function play(channel,game,isActive) {
     return {
       content:
         "💋 **YOUR PRIVATE DOMINOES** — "+
-        hand.length+" tiles\n"+
+        hand.length+" tiles\n\n"+
         openEnds()+"\n\n"+
         extra+
         (
           myTurn
             ? (
               hand.some(
-                t=>sides(t,chain).length
+                t => sides(t,chain).length
               )
                 ? "Tap a matching domino to play!"
                 : "No match. Draw a tile or pass."
@@ -613,7 +618,16 @@ async function play(channel,game,isActive) {
             : "Wait for your turn, babe!"
         ),
 
-      files:[
+      // 👑 Show the board and private hand together
+
+      files: [
+        new AttachmentBuilder(
+          renderBoard(chain),
+          {
+            name:"current-board.png"
+          }
+        ),
+
         new AttachmentBuilder(
           renderHand(hand,chain,myTurn),
           {
@@ -636,7 +650,7 @@ async function play(channel,game,isActive) {
         openEnds(),
 
       components:rows(
-        sides(tile,chain).map(side=>
+        sides(tile,chain).map(side =>
           new ButtonBuilder()
             .setCustomId(
               turn.base+"end_"+side
@@ -655,11 +669,11 @@ async function play(channel,game,isActive) {
   }
 
   async function handleClick(interaction) {
-    const id=interaction.user.id;
-    const custom=interaction.customId;
-    const turn=current;
+    const id = interaction.user.id;
+    const custom = interaction.customId;
+    const turn = current;
 
-    const reply=content=>
+    const reply = content =>
       interaction.editReply({content});
 
     if (
@@ -679,7 +693,9 @@ async function play(channel,game,isActive) {
       );
     }
 
-    const hand=hands.get(id);
+    const hand = hands.get(id);
+
+    // 🁫 VIEW PRIVATE DOMINOES
 
     if (custom===turn.base+"view") {
       if (turn.player===id && turn.pending) {
@@ -699,8 +715,10 @@ async function play(channel,game,isActive) {
       );
     }
 
+    // ⟵ LEFT OR RIGHT END ⟶
+
     if (turn.pending) {
-      const side=custom.slice(
+      const side = custom.slice(
         (turn.base+"end_").length
       );
 
@@ -708,7 +726,7 @@ async function play(channel,game,isActive) {
         custom.startsWith(turn.base+"end_") &&
         sides(turn.pending,chain).includes(side)
       ) {
-        const tile=turn.pending;
+        const tile = turn.pending;
 
         turn.finish({
           type:"play",
@@ -732,7 +750,7 @@ async function play(channel,game,isActive) {
     if (custom===turn.base+"draw") {
       if (
         hand.some(
-          tile=>sides(tile,chain).length
+          tile => sides(tile,chain).length
         )
       ) {
         return await interaction.editReply(
@@ -753,13 +771,13 @@ async function play(channel,game,isActive) {
         );
       }
 
-      const tile=deck.pop();
+      const tile = deck.pop();
 
       hand.push(tile);
 
       missed.set(id,0);
 
-      turn.drew=true;
+      turn.drew = true;
 
       return await interaction.editReply(
         handPayload(
@@ -773,12 +791,12 @@ async function play(channel,game,isActive) {
     // 🁫 PLAY A DOMINO
 
     if (custom.startsWith(turn.base+"play_")) {
-      const tileId=custom.slice(
+      const tileId = custom.slice(
         (turn.base+"play_").length
       );
 
-      const tile=hand.find(
-        t=>t.id===tileId
+      const tile = hand.find(
+        t => t.id===tileId
       );
 
       if (!tile) {
@@ -787,7 +805,7 @@ async function play(channel,game,isActive) {
         );
       }
 
-      const valid=sides(tile,chain);
+      const valid = sides(tile,chain);
 
       if (!valid.length) {
         return await reply(
@@ -796,7 +814,7 @@ async function play(channel,game,isActive) {
       }
 
       if (valid.length===2) {
-        turn.pending=tile;
+        turn.pending = tile;
 
         return await interaction.editReply(
           endChoice(turn,tile)
@@ -819,12 +837,12 @@ async function play(channel,game,isActive) {
     );
   }
 
-  // 🎨 UPDATE THE SAME PUBLIC BOARD
+  // 👑 KEEP THE GAME BOARD AT THE BOTTOM
 
   async function updateBoard(
     content,components=[]
   ) {
-    const payload={
+    const payload = {
       content,
 
       files:[
@@ -843,35 +861,37 @@ async function play(channel,game,isActive) {
       }
     };
 
-    if (board) {
-      await board.edit({
-        ...payload,
-        attachments:[]
-      });
+    // 🗑️ Delete the old board after posting the new one
 
-    } else {
-      board=await channel.send(payload);
+    const previousBoard = board;
+
+    board = await channel.send(payload);
+
+    if (previousBoard) {
+      await previousBoard.delete().catch(() => {});
     }
   }
 
   function counts() {
-    return players.map(id=>
+    return players.map(id =>
       "<@"+id+"> — "+
       hands.get(id).length+" tiles"
     ).join("\n");
   }
 
+  // 🏆 FINAL GAME RESULTS
+
   async function finishGame(winners,reason) {
     await updateBoard(
       "🏆 **LS DOMINOES — "+reason+"** 💋\n\n"+
-      winners.map(id=>"<@"+id+">").join(", ")+
+      winners.map(id => "<@"+id+">").join(", ")+
       " wins!\n\n"+openEnds()+"\n\n"+counts()
     );
 
     await channel.send({
       content:
         "👑 Congratulations, "+
-        winners.map(id=>"<@"+id+">").join(", ")+
+        winners.map(id => "<@"+id+">").join(", ")+
         "! 🔥",
 
       allowedMentions:{
@@ -881,7 +901,7 @@ async function play(channel,game,isActive) {
     });
   }
 
-  activeHandler=handleClick;
+  activeHandler = handleClick;
 
   try {
     await channel.send(
@@ -893,17 +913,17 @@ async function play(channel,game,isActive) {
     );
 
     while (players.length>1 && isActive()) {
-      const player=players[turnIndex];
+      const player = players[turnIndex];
 
-      const base=prefix+(++turnNo)+"_";
+      const base = prefix+(++turnNo)+"_";
 
       let resolveMove;
 
-      const movePromise=new Promise(resolve=>{
-        resolveMove=resolve;
+      const movePromise = new Promise(resolve => {
+        resolveMove = resolve;
       });
 
-      const turn={
+      const turn = {
         base,
         player,
         pending:null,
@@ -914,7 +934,7 @@ async function play(channel,game,isActive) {
         finish(action) {
           if (this.done) return;
 
-          this.done=true;
+          this.done = true;
 
           clearInterval(this.timer);
 
@@ -922,9 +942,9 @@ async function play(channel,game,isActive) {
         }
       };
 
-      current=turn;
+      current = turn;
 
-      const buttons=
+      const buttons =
         new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setCustomId(base+"view")
@@ -946,13 +966,13 @@ async function play(channel,game,isActive) {
         [buttons]
       );
 
-      // Replace the previous turn reminder.
+      // 💋 Replace previous turn reminder
 
       if (notice) {
-        await notice.delete().catch(()=>{});
+        await notice.delete().catch(() => {});
       }
 
-      notice=await channel.send({
+      notice = await channel.send({
         content:
           "💋 <@"+player+">, your turn! "+
           (board.url || "Check the game board."),
@@ -961,12 +981,14 @@ async function play(channel,game,isActive) {
           parse:[],
           users:[player]
         }
-      }).catch(()=>null);
+      }).catch(() => null);
+
+      // ⏳ TURN TIMER
 
       if (!turn.done) {
-        const deadline=Date.now()+TURN_MS;
+        const deadline = Date.now()+TURN_MS;
 
-        turn.timer=setInterval(()=>{
+        turn.timer = setInterval(() => {
           if (!isActive()) {
             turn.finish({
               type:"stopped"
@@ -980,7 +1002,7 @@ async function play(channel,game,isActive) {
         },1000);
       }
 
-      const move=await movePromise;
+      const move = await movePromise;
 
       if (
         !isActive() ||
@@ -989,11 +1011,13 @@ async function play(channel,game,isActive) {
         return;
       }
 
-      if (move.type==="play") {
-        const hand=hands.get(player);
+      // 🁫 PLACE DOMINO ON THE TABLE
 
-        const index=hand.findIndex(
-          tile=>tile.id===move.tile.id
+      if (move.type==="play") {
+        const hand = hands.get(player);
+
+        const index = hand.findIndex(
+          tile => tile.id===move.tile.id
         );
 
         if (index<0) {
@@ -1012,9 +1036,9 @@ async function play(channel,game,isActive) {
 
         missed.set(player,0);
 
-        blocked=0;
+        blocked = 0;
 
-        lastAction=
+        lastAction =
           "<@"+player+"> played **"+
           tileName(move.tile)+"** on the "+
           move.side+" end!";
@@ -1032,33 +1056,33 @@ async function play(channel,game,isActive) {
       } else if (move.type==="pass") {
         missed.set(player,0);
 
-        blocked=turn.drew
+        blocked = turn.drew
           ? 1
           : blocked+1;
 
-        lastAction=
+        lastAction =
           "✋ <@"+player+
           "> passed — no matching domino.";
 
-        // Everyone is blocked.
+        // 🁫 EVERYONE IS BLOCKED
 
         if (blocked>=players.length) {
-          const totals=players.map(id=>({
+          const totals = players.map(id => ({
             id,
 
             score:hands.get(id).reduce(
-              (sum,t)=>sum+t.a+t.b,0
+              (sum,t) => sum+t.a+t.b,0
             )
           }));
 
-          const lowest=Math.min(
-            ...totals.map(t=>t.score)
+          const lowest = Math.min(
+            ...totals.map(t => t.score)
           );
 
           await finishGame(
             totals
-              .filter(t=>t.score===lowest)
-              .map(t=>t.id),
+              .filter(t => t.score===lowest)
+              .map(t => t.id),
 
             "BLOCKED — LOWEST PIP TOTAL: "+
             lowest
@@ -1068,14 +1092,17 @@ async function play(channel,game,isActive) {
         }
 
       } else {
-        const count=
+
+        // ⏰ MISSED TURN
+
+        const count =
           (missed.get(player)||0)+1;
 
         missed.set(player,count);
 
-        blocked=0;
+        blocked = 0;
 
-        lastAction=
+        lastAction =
           "⏰ <@"+player+
           "> ran out of time and passed.";
 
@@ -1088,17 +1115,17 @@ async function play(channel,game,isActive) {
 
           players.splice(turnIndex,1);
 
-          lastAction=
+          lastAction =
             "💔 <@"+player+
             "> was removed for inactivity.";
 
-          turnIndex%=players.length;
+          turnIndex %= players.length;
 
           continue;
         }
       }
 
-      turnIndex=
+      turnIndex =
         (turnIndex+1)%players.length;
     }
 
@@ -1110,8 +1137,11 @@ async function play(channel,game,isActive) {
     }
 
   } finally {
+
+    // 🧹 CLEAN UP AFTER GAME
+
     if (activeHandler===handleClick) {
-      activeHandler=null;
+      activeHandler = null;
     }
 
     if (current) {
@@ -1119,13 +1149,13 @@ async function play(channel,game,isActive) {
     }
 
     if (notice) {
-      await notice.delete().catch(()=>{});
+      await notice.delete().catch(() => {});
     }
 
     if (board) {
       await board.edit({
         components:[]
-      }).catch(()=>{});
+      }).catch(() => {});
     }
   }
 }
