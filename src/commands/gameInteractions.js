@@ -8,6 +8,7 @@ const {
 } = require("discord.js");
 
 const gameManager = require("./gameManager");
+const dominoes = require("./dominoes");
 
 // 💖 Create JOIN GAME button
 
